@@ -21,7 +21,7 @@ import argparse
 import json
 import os
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import requests
@@ -43,7 +43,12 @@ AREAS = {
 # EIA data types: D = demand, DF = day-ahead demand forecast.
 EIA_TYPES = ["D", "DF"]
 
-DAYS_BACK = 3  # how many days back each snapshot asks for
+# How many days back each snapshot asks for. EIA uses a long window on purpose:
+# one fetch then covers hours of every age, so we can see how old an hour can be
+# and still get revised. Weather keeps the short window.
+EIA_DAYS_BACK = 60
+WEATHER_DAYS_BACK = 3
+EIA_PAGE_SIZE = 5000  # the maximum rows EIA returns per call
 POLL_EVERY_SECONDS = 3600  # one snapshot per hour while the script runs
 TIMEOUT_SECONDS = 30  # give up on a call that takes longer than this
 
@@ -73,10 +78,14 @@ def fetch(url: str, params: dict) -> dict:
 
 
 def fetch_eia(api_key: str, start: datetime, end: datetime) -> dict:
-    """One EIA call for all areas and both data types.
+    """All EIA rows for all areas and both data types, across as many pages as needed.
 
     requests turns a list value into repeated keys, which is the format EIA
     wants: facets[respondent][]=CISO&facets[respondent][]=ERCO&...
+
+    EIA returns at most EIA_PAGE_SIZE rows per call. We ask for page after page
+    (offset 0, 5000, 10000, ...) until we have `total` rows, then return one
+    response with all rows together, in the same shape as a single page.
     """
     params = {
         "api_key": api_key,
@@ -88,9 +97,18 @@ def fetch_eia(api_key: str, start: datetime, end: datetime) -> dict:
         "end": end.strftime("%Y-%m-%dT%H"),
         "sort[0][column]": "period",
         "sort[0][direction]": "asc",
-        "length": 5000,  # the maximum rows per call
+        "length": EIA_PAGE_SIZE,
     }
-    return fetch(EIA_URL, params)
+    result = fetch(EIA_URL, {**params, "offset": 0})
+    total = int(result["response"]["total"])
+    while len(result["response"]["data"]) < total:
+        offset = len(result["response"]["data"])
+        page = fetch(EIA_URL, {**params, "offset": offset})
+        rows = page["response"]["data"]
+        if not rows:
+            break  # safety: never loop forever if EIA stops returning rows
+        result["response"]["data"].extend(rows)
+    return result
 
 
 def weather_params(latitude: float, longitude: float) -> dict:
@@ -109,8 +127,9 @@ def weather_params(latitude: float, longitude: float) -> dict:
 
 
 def take_snapshot(api_key: str) -> None:
-    now = datetime.now(timezone.utc)
-    start = now - timedelta(days=DAYS_BACK)
+    now = datetime.now(UTC)
+    eia_start = now - timedelta(days=EIA_DAYS_BACK)
+    weather_start = now - timedelta(days=WEATHER_DAYS_BACK)
 
     # One folder per snapshot, named after the fetch time (UTC).
     folder = DATA_DIR / now.strftime("%Y-%m-%dT%H%M%SZ")
@@ -119,14 +138,13 @@ def take_snapshot(api_key: str) -> None:
 
     # --- EIA: one call covers every area. ---
     try:
-        eia = fetch_eia(api_key, start, now)
+        eia = fetch_eia(api_key, eia_start, now)
         save_json(folder, "eia", eia)
         total = int(eia["response"]["total"])
         rows = len(eia["response"]["data"])
         print(f"  EIA: {rows} rows (total available: {total})")
         if rows < total:
-            # We asked for at most 5000 rows. If there are more, we only got page 1.
-            print("  EIA: WARNING, more rows than one page. We need pagination.")
+            print("  EIA: WARNING, got fewer rows than the total.")
     except Exception as error:
         # One failed call must not stop the others (or the hourly loop).
         print(f"  EIA: FAILED -> {error}")
@@ -136,7 +154,7 @@ def take_snapshot(api_key: str) -> None:
         # Archive: the "official" history. Recent days may still be empty (null).
         try:
             params = weather_params(latitude, longitude)
-            params["start_date"] = start.strftime("%Y-%m-%d")
+            params["start_date"] = weather_start.strftime("%Y-%m-%d")
             params["end_date"] = now.strftime("%Y-%m-%d")
             save_json(folder, f"archive_{code}", fetch(ARCHIVE_URL, params))
             print(f"  archive {code} ({city}): ok")
@@ -146,7 +164,7 @@ def take_snapshot(api_key: str) -> None:
         # Forecast API with past_days: can cover the most recent days.
         try:
             params = weather_params(latitude, longitude)
-            params["past_days"] = DAYS_BACK
+            params["past_days"] = WEATHER_DAYS_BACK
             params["forecast_days"] = 1
             save_json(folder, f"forecast_{code}", fetch(FORECAST_URL, params))
             print(f"  forecast {code} ({city}): ok")
