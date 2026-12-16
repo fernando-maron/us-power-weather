@@ -1,0 +1,51 @@
+# CI: runs the same checks as `make check` on GitHub's servers.
+# Pre-commit hooks on your PC can be skipped; this cannot.
+name: CI
+
+# When to run.
+on:
+  pull_request: # every pull request, and again each time it gets a new commit
+  push:
+    branches: [main] # and every time something lands on main
+
+# Give the workflow read-only access to the repository. It needs nothing more.
+permissions:
+  contents: read
+
+# If a new commit arrives while a run is still going, cancel the old run.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10 # stop a stuck run instead of waiting forever
+    steps:
+      # Download the code. fetch-depth 0 gets the whole git history,
+      # which the secret scan below needs.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # Install uv. It reads the Python version from .python-version and
+      # caches downloads, so later runs are faster.
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
+      # Install the project and its dev tools exactly as pinned in uv.lock.
+      # --locked fails if uv.lock is out of date with pyproject.toml.
+      - name: Install dependencies
+        run: uv sync --locked
+
+      # ruff (lint + format check) and pytest. Same as running `make check`.
+      - name: Lint and test
+        run: make check
+
+      # Scan the whole git history for secrets such as API keys.
+      # (The pre-commit hook only looks at what you are about to commit.)
+      - name: Secret scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

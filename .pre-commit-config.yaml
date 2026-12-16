@@ -1,0 +1,12 @@
+# Checks that run on every `git commit`. If one fails, the commit is stopped.
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.7
+    hooks:
+      - id: ruff-check # finds likely bugs and unused code
+      - id: ruff-format # keeps the code style consistent
+
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.0
+    hooks:
+      - id: gitleaks # stops a commit that contains a secret, like an API key

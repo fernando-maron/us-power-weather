@@ -1,0 +1,19 @@
+# Short names for the commands we use all the time. Run them as `make <name>`.
+# (The indentation below must be a tab, not spaces: make requires it.)
+
+.PHONY: help test lint format check
+
+help:  ## List the commands
+	@grep -E '^[a-z]+:.*##' Makefile | sed 's/:.*##/ -/'
+
+test:  ## Run the tests
+	uv run pytest
+
+lint:  ## Look for likely bugs and style problems (changes nothing)
+	uv run ruff check .
+	uv run ruff format --check .
+
+format:  ## Fix the code style
+	uv run ruff format .
+
+check: lint test  ## Everything CI will run
