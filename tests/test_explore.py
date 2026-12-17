@@ -1,0 +1,68 @@
+"""Tests for explore.py. Read the test names first: they say what it promises."""
+
+import json
+
+import duckdb
+
+from us_power_weather import explore
+
+
+def write_bronze(data_dir):
+    folder = data_dir / "bronze" / "eia" / "CISO"
+    folder.mkdir(parents=True)
+    content = {
+        "source": "eia",
+        "area": "CISO",
+        "fetched_at": "2026-12-17T10:00:00+00:00",
+        "rows": [
+            {
+                "respondent": "CISO",
+                "type": "D",
+                "period": "2026-12-17T08",
+                "value": "100",
+            }
+        ],
+    }
+    (folder / "2026-12-17T100000Z.json").write_text(json.dumps(content))
+
+
+def write_silver(data_dir):
+    folder = data_dir / "silver"
+    folder.mkdir(parents=True)
+    duckdb.sql(
+        f"COPY (SELECT 'CISO' AS area, 100.0 AS value_mwh) "
+        f"TO '{folder / 'eia_demand.parquet'}' (FORMAT parquet)"
+    )
+
+
+def test_creates_a_view_for_each_table_that_exists(tmp_path):
+    write_bronze(tmp_path)
+    write_silver(tmp_path)
+    con = duckdb.connect()
+
+    created = explore.create_views(con, tmp_path)
+
+    assert created == ["bronze_eia", "silver_eia_demand"]
+    assert con.execute("SELECT count(*) FROM bronze_eia").fetchone() == (1,)
+    assert con.execute("SELECT count(*) FROM silver_eia_demand").fetchone() == (1,)
+
+
+def test_skips_a_table_that_does_not_exist_yet(tmp_path):
+    write_bronze(tmp_path)  # no silver yet
+    con = duckdb.connect()
+
+    created = explore.create_views(con, tmp_path)
+
+    assert created == ["bronze_eia"]
+
+
+def test_bronze_view_shows_the_value_as_text_like_eia_sent_it(tmp_path):
+    write_bronze(tmp_path)
+    con = duckdb.connect()
+    explore.create_views(con, tmp_path)
+
+    row = con.execute(
+        "SELECT area, type, period, value_text FROM bronze_eia"
+    ).fetchone()
+
+    assert row == ("CISO", "D", "2026-12-17T08", "100")
