@@ -3,8 +3,9 @@
 A batch data pipeline that asks one question: **how does weather drive
 electricity demand in the United States?**
 
-> **Status:** work in progress. Planned first showable version: 2027-01-08.
-> The pipeline is being built in small steps, each one working end to end.
+> **Status:** work in progress, round 1 of 6. Planned first showable version:
+> 2027-01-08. The pipeline is built in small steps, each one working end to end.
+> See [Where it stands](#where-it-stands) for what already runs.
 
 ## The question and who it is for
 
@@ -36,6 +37,38 @@ Built in rounds, each one working end to end:
 
 After that: PySpark for larger data, European data and prices, a second cloud.
 
+## Where it stands
+
+| Done (merged) | Next |
+|---|---|
+| Config for the 5 grid areas and the load settings | Silver: one clean row per area, type and hour |
+| HTTP client with retries that never logs the API key | A DuckDB explorer to look at every table |
+| EIA client with paging | One dbt model and one chart (end of round 1) |
+| Bronze: every fetch saved as a raw JSON file | Open-Meteo weather and the join (round 2) |
+| Ingest script for all five areas | |
+| CI on every pull request; `main` is protected | |
+
+## How the data flows
+
+```
+EIA API  ──►  bronze (raw JSON, one file per fetch)  ──►  silver  ──►  gold (dbt)  ──►  chart
+Open-Meteo (round 2) ──►  bronze  ──────────────────────────┘
+```
+
+Everything runs locally for now (files in `data/`, DuckDB as the engine). AWS
+comes in round 5.
+
+## Known limits of the data
+
+These come from a 36-hour check of both APIs before any pipeline code was written:
+
+- EIA revises about 5% of hours, only during the first two days. Recent hours
+  are marked **provisional** and the daily run re-fetches the last 3 days.
+- The Open-Meteo archive returns model-filled values, even for hours that
+  have not happened yet. Those hours will be dropped when weather is added.
+- Both APIs time out now and then, so every call retries with growing waits.
+- All times are UTC. One row means one area in one hour.
+
 ## Development
 
 Requires [uv](https://docs.astral.sh/uv/). Common commands:
@@ -44,6 +77,12 @@ Requires [uv](https://docs.astral.sh/uv/). Common commands:
 uv sync                      # install the dependencies
 uv run pre-commit install    # run the checks before every commit
 make check                   # lint and test
+```
+
+Fetch demand for the last 3 days of all five areas into `data/bronze/`:
+
+```bash
+uv run python -m us_power_weather.ingest --days 3
 ```
 
 Copy `.env.example` to `.env` and add your own free
