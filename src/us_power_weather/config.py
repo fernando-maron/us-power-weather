@@ -5,6 +5,10 @@ means editing this file. The API key is NOT here: it stays in .env.
 """
 
 from dataclasses import dataclass
+from pathlib import Path
+
+# Where the local lake lives. Git ignores this folder (see .gitignore).
+BRONZE_DIR = Path("data/bronze")
 
 
 @dataclass(frozen=True)
