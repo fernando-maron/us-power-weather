@@ -41,11 +41,13 @@ After that: PySpark for larger data, European data and prices, a second cloud.
 
 | Done (merged) | Next |
 |---|---|
-| Config for the 5 grid areas and the load settings | Silver: one clean row per area, type and hour |
-| HTTP client with retries that never logs the API key | A DuckDB explorer to look at every table |
-| EIA client with paging | One dbt model and one chart (end of round 1) |
-| Bronze: every fetch saved as a raw JSON file | Open-Meteo weather and the join (round 2) |
+| Config for the 5 grid areas and the load settings | One dbt model (gold) and one chart (end of round 1) |
+| HTTP client with retries that never logs the API key; call timings in the logs | Open-Meteo weather and the join (round 2) |
+| EIA client with paging | dbt tests and CI on pull requests (round 3) |
+| Bronze: every fetch saved as a raw JSON file | |
 | Ingest script for all five areas | |
+| Silver: one clean row per area, type and hour (DuckDB) | |
+| `make explore`: a DuckDB web UI with a view per table | |
 | CI on every pull request; `main` is protected | |
 
 ## How the data flows
@@ -79,10 +81,13 @@ uv run pre-commit install    # run the checks before every commit
 make check                   # lint and test
 ```
 
-Fetch demand for the last 3 days of all five areas into `data/bronze/`:
+Fetch demand for the last 3 days of all five areas into `data/bronze/`, build
+silver from it, then look at the tables in your browser:
 
 ```bash
 uv run python -m us_power_weather.ingest --days 3
+uv run python -m us_power_weather.silver
+make explore        # then open http://localhost:4213, press Enter to stop
 ```
 
 Copy `.env.example` to `.env` and add your own free
