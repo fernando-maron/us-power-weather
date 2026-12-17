@@ -23,3 +23,6 @@ docs/planning/
 
 # other temp files
 *.swp
+
+# Local data lake (bronze, silver, gold files): never commit
+/data/
