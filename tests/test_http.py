@@ -82,3 +82,11 @@ def test_key_never_appears_in_errors_or_logs(monkeypatch, caplog):
     assert SECRET not in str(info.value)
     assert SECRET not in caplog.text
     assert info.value.__suppress_context__
+
+
+def test_a_successful_call_logs_how_long_it_took(monkeypatch, caplog):
+    fake_get(monkeypatch, [FakeResponse(200, {"ok": 1})])
+    with caplog.at_level(logging.INFO):
+        get_json(URL, params={"api_key": SECRET}, sleep=lambda s: None)
+    assert "answered in" in caplog.text
+    assert SECRET not in caplog.text
