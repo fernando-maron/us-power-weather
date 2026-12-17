@@ -31,6 +31,7 @@ def get_json(url, params=None, sleep=time.sleep):
     `sleep` is a parameter only so tests can skip the waiting.
     """
     for attempt in range(1, config.MAX_TRIES + 1):
+        started = time.monotonic()  # a clock for measuring how long the call takes
         try:
             response = requests.get(
                 url, params=params, timeout=config.REQUEST_TIMEOUT_SECONDS
@@ -38,8 +39,12 @@ def get_json(url, params=None, sleep=time.sleep):
         except (requests.Timeout, requests.ConnectionError) as error:
             # Only the type of the error: its text can contain the full URL with the key.
             reason = type(error).__name__
+            elapsed = time.monotonic() - started
         else:
+            elapsed = time.monotonic() - started
             if response.status_code < 400:
+                # Logging every duration shows later if EIA is slow at certain hours.
+                log.info("%s answered in %.1f s", url, elapsed)
                 return response.json()
             if response.status_code not in RETRY_STATUS_CODES:
                 # An error that retrying won't fix, for example 401 (bad key) or 404.
@@ -55,9 +60,10 @@ def get_json(url, params=None, sleep=time.sleep):
 
         wait = config.RETRY_WAIT_SECONDS * 2 ** (attempt - 1)
         log.warning(
-            "%s: %s, try %d of %d, waiting %d s",
+            "%s: %s after %.1f s, try %d of %d, waiting %d s",
             url,
             reason,
+            elapsed,
             attempt,
             config.MAX_TRIES,
             wait,
