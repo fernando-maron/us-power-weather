@@ -79,6 +79,16 @@ def with_gaps(points):
     return result
 
 
+def days_between_ticks(first, last, max_ticks=8):
+    """How many days apart the date labels on the x axis should be.
+
+    A few days get one label per day; a month gets one every few days, so the
+    labels never crowd each other.
+    """
+    span_days = (last - first).days + 1
+    return max(1, -(-span_days // max_ticks))  # round up
+
+
 def draw(area, rows, out_dir=CHART_DIR):
     """Draw the chart for one area and return the path of the PNG."""
     city = next(a.city for a in config.AREAS if a.code == area)
@@ -123,7 +133,12 @@ def draw(area, rows, out_dir=CHART_DIR):
     ax.set_title(f"{area} ({city}): hourly electricity demand", loc="left", color=TEXT)
     ax.set_ylabel("MWh per hour", color=TEXT_LIGHT)
     ax.yaxis.set_major_formatter(matplotlib.ticker.StrMethodFormatter("{x:,.0f}"))
-    ax.xaxis.set_major_formatter(mdates.DateFormatter("%d %b %H:%M"))
+    # One tick per day at midnight, labelled with the date only (no hours).
+    first, last = rows[0][0], rows[-1][0]
+    ax.xaxis.set_major_locator(
+        mdates.DayLocator(interval=days_between_ticks(first, last))
+    )
+    ax.xaxis.set_major_formatter(mdates.DateFormatter("%d %b"))
     ax.grid(axis="y", color="#e5e5e5", linewidth=0.8)
     ax.set_axisbelow(True)
     for side in ("top", "right"):
