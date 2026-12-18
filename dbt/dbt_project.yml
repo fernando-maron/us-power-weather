@@ -1,0 +1,13 @@
+# The dbt project: its name, where its files are, and how models are built.
+# Run dbt from inside the dbt/ folder:  cd dbt && uv run dbt <command>
+name: us_power_weather
+version: "0.1.0"
+profile: us_power_weather   # which entry of profiles.yml to use
+model-paths: ["models"]
+
+models:
+  us_power_weather:
+    +materialized: table    # every model becomes a real table, not a view
+
+flags:
+  send_anonymous_usage_stats: false   # do not report usage to dbt Labs
