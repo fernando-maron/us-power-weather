@@ -74,13 +74,15 @@ comes in round 5.
 These come from a 36-hour check of both APIs before any pipeline code was written:
 
 - EIA revises about 5% of hours, only during the first two days. Recent hours
-  are marked **provisional** and the daily run re-fetches the last 3 days.
+  are marked **provisional** and the daily run re-fetches the last 4 days.
 - The Open-Meteo archive returns model-filled values, even for hours that
   have not happened yet. Those hours will be dropped when weather is added.
 - An hour stays provisional until we fetch it again at least 3 days after it
-  happened. A short daily run therefore leaves most hours provisional, which is
-  why most of the chart above is dashed. A weekly run that re-fetches 30 days
-  will confirm them (planned for the Airflow round).
+  happened. That is why the daily run looks back 4 days (one more than the
+  provisional window): each hour is fetched once more after it turns 3 days old
+  and becomes final. Hours fetched only once stay provisional, which is why the
+  newest days in the chart are dashed. A weekly run that re-fetches 30 days
+  is the safety net (planned for the Airflow round).
 - Both APIs time out now and then, so every call retries with growing waits.
 - All times are UTC. One row means one area in one hour.
 
@@ -94,11 +96,11 @@ uv run pre-commit install    # run the checks before every commit
 make check                   # lint and test
 ```
 
-Fetch demand for the last 3 days of all five areas into `data/bronze/`, build
+Fetch demand for the last 4 days (the daily load) of all five areas into `data/bronze/`, build
 silver and gold, then look at the tables and the chart:
 
 ```bash
-uv run python -m us_power_weather.ingest --days 3   # the only step that calls the API
+uv run python -m us_power_weather.ingest              # the only step that calls the API
 uv run python -m us_power_weather.silver            # bronze -> silver
 make dbt                                            # silver -> gold, with tests
 make chart AREA=CISO                                # PNG in data/charts/
