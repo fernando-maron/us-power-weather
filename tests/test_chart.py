@@ -120,3 +120,11 @@ def test_area_with_no_rows_says_to_run_dbt(tmp_path):
 
     with pytest.raises(ValueError, match="make dbt"):
         chart.build_chart("CISO", tmp_path / "w.duckdb", tmp_path)
+
+
+def test_a_few_days_get_one_date_label_per_day():
+    assert chart.days_between_ticks(hour(0), hour(24 * 4)) == 1
+
+
+def test_a_month_gets_a_label_every_few_days():
+    assert chart.days_between_ticks(hour(0), hour(24 * 30)) == 4
