@@ -25,5 +25,6 @@ dbt:  ## Build the dbt models and run their tests (stop `make explore` first)
 	cd dbt && uv run dbt build --profiles-dir .
 
 AREA ?= CISO
-chart:  ## Draw the demand chart of one area: make chart AREA=CISO
-	uv run python -m us_power_weather.chart --area $(AREA)
+DAYS ?= 7
+chart:  ## Draw the demand chart of one area: make chart AREA=CISO DAYS=7
+	uv run python -m us_power_weather.chart --area $(AREA) --days $(DAYS)

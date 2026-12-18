@@ -128,3 +128,17 @@ def test_a_few_days_get_one_date_label_per_day():
 
 def test_a_month_gets_a_label_every_few_days():
     assert chart.days_between_ticks(hour(0), hour(24 * 30)) == 4
+
+
+def test_the_chart_keeps_only_the_last_days():
+    rows = [
+        (hour(24 * d), 100.0, 90.0, False) for d in range(10)
+    ]  # one row a day, 10 days
+
+    kept = chart.last_days(rows, 3)
+
+    assert [r[0] for r in kept] == [hour(24 * 7), hour(24 * 8), hour(24 * 9)]
+
+
+def test_an_empty_table_stays_empty_when_cutting_days():
+    assert chart.last_days([], 7) == []

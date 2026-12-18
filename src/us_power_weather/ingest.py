@@ -1,7 +1,7 @@
 """Connect the pieces: for each area, fetch demand from EIA and save it to bronze.
 
 Run it from the project folder:
-    uv run python -m us_power_weather.ingest            # last 3 days (the daily load)
+    uv run python -m us_power_weather.ingest            # last 4 days (the daily load)
     uv run python -m us_power_weather.ingest --days 30  # last 30 days (the weekly load)
 """
 

@@ -29,6 +29,7 @@ log = logging.getLogger(__name__)
 ONE_HOUR = timedelta(hours=1)
 WAREHOUSE = Path("data/warehouse.duckdb")
 CHART_DIR = Path("data/charts")
+CHART_DAYS = 7  # the chart shows this many days, ending at the newest hour
 
 # Colors from a palette checked for color-blind readers (blue and orange).
 BLUE = "#257de0"
@@ -87,6 +88,14 @@ def days_between_ticks(first, last, max_ticks=8):
     """
     span_days = (last - first).days + 1
     return max(1, -(-span_days // max_ticks))  # round up
+
+
+def last_days(rows, days):
+    """Keep only the rows of the last `days` days, counted back from the newest hour."""
+    if not rows:
+        return rows
+    newest = rows[-1][0]
+    return [row for row in rows if row[0] > newest - timedelta(days=days)]
 
 
 def draw(area, rows, out_dir=CHART_DIR):
@@ -168,23 +177,32 @@ def draw(area, rows, out_dir=CHART_DIR):
     return path
 
 
-def build_chart(area, warehouse=WAREHOUSE, out_dir=CHART_DIR):
-    """Load one area from gold and draw it. Raises ValueError for an unknown area."""
+def build_chart(area, warehouse=WAREHOUSE, out_dir=CHART_DIR, days=CHART_DAYS):
+    """Load one area from gold and draw its last `days` days.
+
+    Raises ValueError for an unknown area or an empty table.
+    """
     codes = [a.code for a in config.AREAS]
     if area not in codes:
         raise ValueError(f"Unknown area {area!r}. Choose one of: {', '.join(codes)}")
     rows = load_rows(area, warehouse)
     if not rows:
         raise ValueError(f"No rows for {area} in the gold table. Run make dbt first.")
-    return draw(area, rows, out_dir)
+    return draw(area, last_days(rows, days), out_dir)
 
 
 def main():
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     parser = argparse.ArgumentParser(description="Draw the demand chart of one area.")
     parser.add_argument("--area", default="CISO", help="area code, e.g. CISO")
+    parser.add_argument(
+        "--days",
+        type=int,
+        default=CHART_DAYS,
+        help="days to show (default: %(default)s)",
+    )
     args = parser.parse_args()
-    path = build_chart(args.area)
+    path = build_chart(args.area, days=args.days)
     log.info("chart written to %s", path)
 
 
