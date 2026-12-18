@@ -1,7 +1,7 @@
 # Short names for the commands we use all the time. Run them as `make <name>`.
 # (The indentation below must be a tab, not spaces: make requires it.)
 
-.PHONY: help test lint format check explore
+.PHONY: help test lint format check explore dbt
 
 help:  ## List the commands
 	@grep -E '^[a-z]+:.*##' Makefile | sed 's/:.*##/ -/'
@@ -20,3 +20,6 @@ check: lint test  ## Everything CI will run
 
 explore:  ## Open the DuckDB web UI on the project's tables (http://localhost:4213)
 	uv run python -m us_power_weather.explore
+
+dbt:  ## Build the dbt models and run their tests (stop `make explore` first)
+	cd dbt && uv run dbt build --profiles-dir .

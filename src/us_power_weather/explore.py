@@ -7,7 +7,7 @@ Run it from the project folder:
     make explore
 Then open http://localhost:4213 in your browser and press Enter here to stop.
 
-When a new table appears (weather, gold), add one entry to VIEWS below.
+When a new table appears, add one entry to VIEWS (files) or GOLD_TABLES (dbt).
 """
 
 import logging
@@ -19,6 +19,10 @@ log = logging.getLogger(__name__)
 
 # Where the explorer keeps its views (inside data/, which git ignores).
 EXPLORE_DB = Path("data/explore.duckdb")
+
+# Tables that dbt builds into data/warehouse.duckdb. Each one gets a view
+# called gold_<table>.
+GOLD_TABLES = ["fct_hourly_demand"]
 
 # name of the view -> (file it needs, SQL that reads it). {path} is the file or glob.
 VIEWS = {
@@ -63,6 +67,37 @@ def create_views(con, data_dir=Path("data")):
         path = data_dir.resolve() / file_pattern
         con.execute(f"CREATE OR REPLACE VIEW {name} AS {sql.format(path=path)}")
         created.append(name)
+    created += create_gold_views(con, data_dir)
+    return created
+
+
+def create_gold_views(con, data_dir):
+    """Add a view for each gold table that dbt built in data/warehouse.duckdb.
+
+    Gold lives in its own DuckDB file, so we attach it read-only first.
+    Returns the names of the views created.
+    """
+    warehouse = data_dir / "warehouse.duckdb"
+    if not warehouse.exists():
+        log.warning("gold skipped: %s does not exist (run make dbt)", warehouse)
+        return []
+    con.execute(
+        f"ATTACH IF NOT EXISTS '{warehouse.resolve()}' AS warehouse (READ_ONLY)"
+    )
+    created = []
+    for table in GOLD_TABLES:
+        found = con.execute(
+            "SELECT count(*) FROM duckdb_tables() "
+            "WHERE database_name = 'warehouse' AND table_name = ?",
+            [table],
+        ).fetchone()[0]
+        if not found:
+            log.warning("gold_%s skipped: not built yet (run make dbt)", table)
+            continue
+        con.execute(
+            f"CREATE OR REPLACE VIEW gold_{table} AS SELECT * FROM warehouse.main.{table}"
+        )
+        created.append(f"gold_{table}")
     return created
 
 

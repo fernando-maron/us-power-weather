@@ -66,3 +66,30 @@ def test_bronze_view_shows_the_value_as_text_like_eia_sent_it(tmp_path):
     ).fetchone()
 
     assert row == ("CISO", "D", "2026-12-17T08", "100")
+
+
+def write_warehouse(data_dir):
+    con = duckdb.connect(str(data_dir / "warehouse.duckdb"))
+    con.execute(
+        "CREATE TABLE fct_hourly_demand AS SELECT 'CISO' AS area, 100.0 AS demand_mwh"
+    )
+    con.close()
+
+
+def test_adds_a_gold_view_for_each_table_dbt_built(tmp_path):
+    write_warehouse(tmp_path)
+    con = duckdb.connect()
+
+    created = explore.create_views(con, tmp_path)
+
+    assert created == ["gold_fct_hourly_demand"]
+    assert con.execute("SELECT count(*) FROM gold_fct_hourly_demand").fetchone() == (1,)
+
+
+def test_skips_gold_when_dbt_has_not_run_yet(tmp_path):
+    write_bronze(tmp_path)  # no warehouse.duckdb
+    con = duckdb.connect()
+
+    created = explore.create_views(con, tmp_path)
+
+    assert created == ["bronze_eia"]
