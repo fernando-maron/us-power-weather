@@ -26,3 +26,11 @@ docs/planning/
 
 # Local data lake (bronze, silver, gold files): never commit
 /data/
+
+# dbt: files it creates by itself (outputs, logs, local ID, installed packages)
+*.duckdb
+*.db
+logs/
+target/
+dbt_packages/
+.user.yml

@@ -1,0 +1,9 @@
+# How dbt connects to the database. Nothing secret here: DuckDB is just a file.
+# The path is relative to the dbt/ folder, so the file lands in data/ (git-ignored).
+us_power_weather:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: ../data/warehouse.duckdb
+      threads: 1
