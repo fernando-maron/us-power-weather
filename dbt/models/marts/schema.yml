@@ -1,0 +1,21 @@
+# Describes the models in this folder and the checks dbt runs on them.
+version: 2
+
+models:
+  - name: fct_hourly_demand
+    description: "One row per grid area per hour (UTC): actual demand and EIA's day-ahead forecast."
+    columns:
+      - name: area
+        description: "EIA grid area code (CISO, ERCO, NYIS, FPL, PJM)."
+        data_tests:
+          - not_null
+      - name: hour_utc
+        description: "Start of the hour, in UTC."
+        data_tests:
+          - not_null
+      - name: demand_mwh
+        description: "Actual demand in megawatt-hours. Empty for hours that have not happened yet."
+      - name: forecast_mwh
+        description: "EIA's day-ahead demand forecast in megawatt-hours. Empty where EIA has gaps."
+      - name: is_provisional
+        description: "True if the demand was less than 3 days old when fetched, so EIA may still revise it. Empty when there is no demand."
