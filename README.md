@@ -81,8 +81,9 @@ These come from a 36-hour check of both APIs before any pipeline code was writte
   happened. That is why the daily run looks back 4 days (one more than the
   provisional window): each hour is fetched once more after it turns 3 days old
   and becomes final. Hours fetched only once stay provisional, which is why the
-  newest days in the chart are dashed. A weekly run that re-fetches 30 days
-  is the safety net (planned for the Airflow round).
+  newest days in the chart are dashed. If a day is skipped, the hours of that
+  gap stay provisional until a run that re-fetches 30 days (the weekly safety
+  net, planned for the Airflow round; for now `ingest --days 30`).
 - Both APIs time out now and then, so every call retries with growing waits.
 - All times are UTC. One row means one area in one hour.
 
@@ -107,7 +108,9 @@ make chart AREA=CISO                                # PNG in data/charts/
 make explore        # then open http://localhost:4213, press Enter to stop
 ```
 
-Stop `make explore` before running `make dbt`: DuckDB lets only one program write
+To do the four steps in one go (fetch, silver, gold, chart): `make refresh`.
+
+Stop `make explore` before running `make dbt` or `make refresh`: DuckDB lets only one program write
 to its file at a time.
 
 Copy `.env.example` to `.env` and add your own free

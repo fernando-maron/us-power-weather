@@ -1,7 +1,7 @@
 # Short names for the commands we use all the time. Run them as `make <name>`.
 # (The indentation below must be a tab, not spaces: make requires it.)
 
-.PHONY: help test lint format check explore dbt chart
+.PHONY: help test lint format check explore dbt chart refresh
 
 help:  ## List the commands
 	@grep -E '^[a-z]+:.*##' Makefile | sed 's/:.*##/ -/'
@@ -28,3 +28,9 @@ AREA ?= CISO
 DAYS ?= 7
 chart:  ## Draw the demand chart of one area: make chart AREA=CISO DAYS=7
 	uv run python -m us_power_weather.chart --area $(AREA) --days $(DAYS)
+
+refresh:  ## Fetch new data and rebuild everything: ingest, silver, dbt, chart
+	uv run python -m us_power_weather.ingest
+	uv run python -m us_power_weather.silver
+	$(MAKE) dbt
+	$(MAKE) chart AREA=$(AREA) DAYS=$(DAYS)
