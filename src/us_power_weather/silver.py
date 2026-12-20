@@ -7,7 +7,9 @@ latest fetch. It also turns the text in "value" into a number.
 We rebuild silver from scratch every time. It is small and this way running it
 twice always gives the same result. We will change that if the data grows.
 
-Run it from the project folder:
+Weather has its own function below (build_silver_weather), with the same idea.
+
+Run it from the project folder (builds both):
     uv run python -m us_power_weather.silver
 """
 
@@ -92,11 +94,81 @@ def build_silver(
     return output
 
 
+# Weather. Open-Meteo answers with two parallel lists (hourly.time and
+# hourly.temperature_2m): the n-th time goes with the n-th temperature.
+#   1. raw    : read every weather bronze file; keep the two lists.
+#   2. hours  : two unnest() in one SELECT go in lockstep, so we get one row
+#               per hour with its time AND its temperature.
+#   3. typed  : text time -> timestamp, value -> number.
+#   4. final  : drop hours that have not started yet at the fetch time (the
+#               archive fills them with model values), then keep the latest
+#               fetch of each hour.
+WEATHER_SQL = """
+COPY (
+    WITH raw AS (
+        SELECT area, CAST(fetched_at AS TIMESTAMP) AS fetched_at, response.hourly AS h
+        FROM read_json_auto('{bronze_glob}')
+    ),
+    hours AS (
+        SELECT area, fetched_at, unnest(h.time) AS time_text, unnest(h.temperature_2m) AS temp
+        FROM raw
+    ),
+    typed AS (
+        SELECT
+            area,
+            strptime(time_text, '%Y-%m-%dT%H:%M')  AS hour_utc,
+            CAST(temp AS DOUBLE)                   AS temperature_c,
+            fetched_at
+        FROM hours
+    )
+    SELECT area, hour_utc, temperature_c, fetched_at
+    FROM typed
+    WHERE hour_utc <= fetched_at
+    QUALIFY row_number() OVER (
+        PARTITION BY area, hour_utc ORDER BY fetched_at DESC
+    ) = 1
+    ORDER BY area, hour_utc
+) TO '{output}' (FORMAT parquet)
+"""
+
+
+def build_silver_weather(bronze_dir=config.BRONZE_DIR, silver_dir=config.SILVER_DIR):
+    """Read all Open-Meteo bronze files and write data/silver/weather_hourly.parquet.
+
+    One row per area and hour: the temperature in degrees Celsius, from the
+    latest fetch. Hours that had not started yet when we fetched are dropped.
+    Returns the path of the file.
+    """
+    if not list(bronze_dir.glob("open-meteo/*/*.json")):
+        raise FileNotFoundError(f"No bronze files found in {bronze_dir}/open-meteo")
+
+    silver_dir.mkdir(parents=True, exist_ok=True)
+    output = silver_dir / "weather_hourly.parquet"
+    temp_output = silver_dir / "weather_hourly.parquet.tmp"
+
+    connection = duckdb.connect()
+    connection.execute("SET TimeZone = 'UTC'")
+    connection.execute(
+        WEATHER_SQL.format(
+            bronze_glob=bronze_dir / "open-meteo" / "*" / "*.json",
+            output=temp_output,
+        )
+    )
+    temp_output.replace(output)
+
+    count = connection.execute(
+        f"SELECT count(*) FROM read_parquet('{output}')"
+    ).fetchone()[0]
+    log.info("silver weather: %d rows written to %s", count, output)
+    return output
+
+
 def main():
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s"
     )
     build_silver()
+    build_silver_weather()
 
 
 if __name__ == "__main__":

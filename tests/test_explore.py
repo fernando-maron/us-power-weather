@@ -93,3 +93,40 @@ def test_skips_gold_when_dbt_has_not_run_yet(tmp_path):
     created = explore.create_views(con, tmp_path)
 
     assert created == ["bronze_eia"]
+
+
+def test_weather_tables_get_their_views_too(tmp_path):
+    folder = tmp_path / "bronze" / "open-meteo" / "CISO"
+    folder.mkdir(parents=True)
+    answer = {
+        "hourly": {
+            "time": ["2026-12-17T08:00", "2026-12-17T09:00"],
+            "temperature_2m": [18.9, 17.1],
+        }
+    }
+    content = {
+        "area": "CISO",
+        "fetched_at": "2026-12-17T10:00:00+00:00",
+        "response": answer,
+    }
+    (folder / "2026-12-17T100000Z.json").write_text(json.dumps(content))
+    con = duckdb.connect()
+
+    created = explore.create_views(con, tmp_path)
+
+    assert created == ["bronze_open_meteo"]
+    rows = con.execute(
+        "SELECT time_text, temperature_c FROM bronze_open_meteo ORDER BY 1"
+    ).fetchall()
+    assert rows == [("2026-12-17T08:00", 18.9), ("2026-12-17T09:00", 17.1)]
+
+
+def test_times_are_shown_in_utc_even_if_the_computer_is_not(tmp_path):
+    write_bronze(tmp_path)  # fetched at 10:00 UTC
+    con = duckdb.connect()
+    con.execute("SET TimeZone = 'America/Sao_Paulo'")
+
+    explore.create_views(con, tmp_path)
+
+    fetched_at = con.execute("SELECT fetched_at FROM bronze_eia").fetchone()[0]
+    assert fetched_at.hour == 10

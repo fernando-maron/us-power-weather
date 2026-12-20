@@ -43,6 +43,24 @@ VIEWS = {
         )
         """,
     ),
+    # Bronze weather: the answer has two parallel lists; here the n-th time is
+    # paired with the n-th temperature, one row per hour per fetch.
+    "bronze_open_meteo": (
+        "bronze/open-meteo/*/*.json",
+        """
+        SELECT
+            CAST(fetched_at AS TIMESTAMP) AS fetched_at,
+            area,
+            unnest(response.hourly.time) AS time_text,
+            unnest(response.hourly.temperature_2m) AS temperature_c
+        FROM read_json_auto('{path}')
+        """,
+    ),
+    # Silver weather: one row per area and hour (latest fetch), future hours dropped.
+    "silver_weather_hourly": (
+        "silver/weather_hourly.parquet",
+        "SELECT * FROM read_parquet('{path}')",
+    ),
     # Silver: one row per area, type and hour (the latest fetch), typed.
     "silver_eia_demand": (
         "silver/eia_demand.parquet",
@@ -57,6 +75,8 @@ def create_views(con, data_dir=Path("data")):
     Returns the names of the views created. A table that does not exist yet
     (for example silver before you build it) is skipped with a log message.
     """
+    # Times are shown in UTC, whatever the time zone of this computer.
+    con.execute("SET TimeZone = 'UTC'")
     created = []
     for name, (file_pattern, sql) in VIEWS.items():
         if not list(data_dir.glob(file_pattern)):
