@@ -43,3 +43,7 @@ REQUEST_TIMEOUT_SECONDS = 60  # give up on one try after this many seconds
 MAX_TRIES = 5  # tries per call, including the first one
 RETRY_WAIT_SECONDS = 2  # wait before the 2nd try, doubled each time: 2, 4, 8, 16
 EIA_PAGE_SIZE = 5000  # EIA returns at most 5000 rows per call
+
+# Weather from Open-Meteo. Hourly variables to ask for (names are Open-Meteo's).
+# temperature_2m = air temperature 2 metres above ground, in degrees Celsius.
+WEATHER_VARIABLES = ["temperature_2m"]
