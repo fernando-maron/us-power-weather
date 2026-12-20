@@ -40,3 +40,15 @@ def test_no_temporary_file_is_left_behind(tmp_path):
 
     files = [p.name for p in (tmp_path / "eia" / "CISO").iterdir()]
     assert files == ["2026-12-17T031500Z.json"]
+
+
+def test_the_data_can_be_saved_under_another_name(tmp_path):
+    answer = {"hourly": {"time": ["2026-12-14T00:00"]}}
+
+    path = save_raw(
+        answer, "open-meteo", "CISO", fetched_at=FETCHED, root=tmp_path, key="response"
+    )
+
+    content = json.loads(path.read_text())
+    assert content["response"] == answer
+    assert "rows" not in content
