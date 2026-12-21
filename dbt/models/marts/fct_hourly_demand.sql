@@ -11,6 +11,8 @@
 select
     area,
     hour_utc,
+    cast(hour_utc as date)  as date_utc,
+    hour(hour_utc)         as hour_of_day,
     max(value_mwh) filter (where type = 'D')           as demand_mwh,
     max(value_mwh) filter (where type = 'DF')          as forecast_mwh,
     bool_or(is_provisional) filter (where type = 'D')  as is_provisional

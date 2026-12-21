@@ -8,6 +8,8 @@
 select
     area,
     hour_utc,
+    cast(hour_utc as date)  as date_utc,
+    hour(hour_utc)         as hour_of_day,
     temperature_c
 from {{ source('silver', 'weather_hourly') }}
 order by area, hour_utc

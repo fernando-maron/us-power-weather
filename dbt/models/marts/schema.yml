@@ -17,6 +17,22 @@ models:
         description: "Start of the hour, in UTC."
         data_tests:
           - not_null
+      - name: date_utc
+        description: "The UTC date of the hour. Points to dim_date."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_utc
+      - name: hour_of_day
+        description: "The UTC hour of the day, 0 to 23. Points to dim_hour."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_hour')
+                field: hour_of_day
       - name: demand_mwh
         description: "Actual demand in megawatt-hours. Empty for hours that have not happened yet."
       - name: forecast_mwh
@@ -39,6 +55,22 @@ models:
         description: "The hour, in UTC. Temperature is the value at that moment."
         data_tests:
           - not_null
+      - name: date_utc
+        description: "The UTC date of the hour. Points to dim_date."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_utc
+      - name: hour_of_day
+        description: "The UTC hour of the day, 0 to 23. Points to dim_hour."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_hour')
+                field: hour_of_day
       - name: temperature_c
         description: "Air temperature in degrees Celsius. Empty if Open-Meteo had no value."
 
@@ -61,3 +93,31 @@ models:
         description: "True if EIA may still revise the demand."
       - name: temperature_c
         description: "Air temperature in degrees Celsius. Empty if weather is missing for that hour."
+
+  - name: dim_date
+    description: "Dimension: one row per UTC date, from the first date in the facts to a week after the last."
+    columns:
+      - name: date_utc
+        description: "The date. The key of this table."
+        data_tests:
+          - unique
+          - not_null
+      - name: year
+      - name: month
+      - name: month_name
+      - name: day_of_week
+        description: "1 = Monday ... 7 = Sunday (ISO)."
+      - name: day_name
+      - name: is_weekend
+        description: "True on Saturday and Sunday."
+
+  - name: dim_hour
+    description: "Dimension: the 24 hours of a UTC day."
+    columns:
+      - name: hour_of_day
+        description: "0 to 23. The key of this table."
+        data_tests:
+          - unique
+          - not_null
+      - name: hour_label
+        description: "The hour as text, for example 18:00."
