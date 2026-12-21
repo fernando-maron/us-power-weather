@@ -43,6 +43,11 @@ jobs:
       - name: Lint and test
         run: make check
 
+      # Run the dbt models and their 13 checks on tiny fake data (no network,
+      # no API key). Same as `make dbt-ci`. This is what catches a broken model.
+      - name: dbt build on fake data
+        run: make dbt-ci
+
       # Scan the whole git history for secrets such as API keys.
       # (The pre-commit hook only looks at what you are about to commit.)
       - name: Secret scan

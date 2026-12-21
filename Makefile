@@ -1,7 +1,7 @@
 # Short names for the commands we use all the time. Run them as `make <name>`.
 # (The indentation below must be a tab, not spaces: make requires it.)
 
-.PHONY: help test lint format check explore dbt chart chart-weather refresh
+.PHONY: help test lint format check explore dbt dbt-ci chart chart-weather refresh
 
 help:  ## List the commands
 	@grep -E '^[a-z]+:.*##' Makefile | sed 's/:.*##/ -/'
@@ -23,6 +23,10 @@ explore:  ## Open the DuckDB web UI on the project's tables (http://localhost:42
 
 dbt:  ## Build the dbt models and run their tests (stop `make explore` first)
 	cd dbt && uv run dbt build --profiles-dir .
+
+dbt-ci:  ## Run dbt on tiny fake data in data/ci (this is what CI does; your real data is untouched)
+	uv run python -m us_power_weather.ci_data
+	cd dbt && WAREHOUSE_PATH=../data/ci/warehouse.duckdb uv run dbt build --profiles-dir . --vars '{silver_dir: ../data/ci/silver}'
 
 AREA ?= CISO
 DAYS ?= 7
