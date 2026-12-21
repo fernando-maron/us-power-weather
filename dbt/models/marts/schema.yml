@@ -19,3 +19,37 @@ models:
         description: "EIA's day-ahead demand forecast in megawatt-hours. Empty where EIA has gaps."
       - name: is_provisional
         description: "True if the demand was less than 3 days old when fetched, so EIA may still revise it. Empty when there is no demand."
+
+  - name: fct_hourly_weather
+    description: "One row per grid area per hour (UTC): air temperature 2 m above ground, in degrees Celsius (Open-Meteo)."
+    columns:
+      - name: area
+        description: "EIA grid area code. The weather is for one city of the area (see config.py)."
+        data_tests:
+          - not_null
+      - name: hour_utc
+        description: "The hour, in UTC. Temperature is the value at that moment."
+        data_tests:
+          - not_null
+      - name: temperature_c
+        description: "Air temperature in degrees Celsius. Empty if Open-Meteo had no value."
+
+  - name: mart_demand_vs_weather
+    description: "One row per grid area per hour (UTC): electricity demand and forecast next to the temperature."
+    columns:
+      - name: area
+        description: "EIA grid area code."
+        data_tests:
+          - not_null
+      - name: hour_utc
+        description: "The hour, in UTC."
+        data_tests:
+          - not_null
+      - name: demand_mwh
+        description: "Actual demand in MWh. Empty for hours that have not happened yet."
+      - name: forecast_mwh
+        description: "EIA's day-ahead forecast in MWh."
+      - name: is_provisional
+        description: "True if EIA may still revise the demand."
+      - name: temperature_c
+        description: "Air temperature in degrees Celsius. Empty if weather is missing for that hour."

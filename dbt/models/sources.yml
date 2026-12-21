@@ -9,3 +9,4 @@ sources:
       external_location: "../data/silver/{name}.parquet"
     tables:
       - name: eia_demand
+      - name: weather_hourly

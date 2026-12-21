@@ -22,7 +22,7 @@ EXPLORE_DB = Path("data/explore.duckdb")
 
 # Tables that dbt builds into data/warehouse.duckdb. Each one gets a view
 # called gold_<table>.
-GOLD_TABLES = ["fct_hourly_demand"]
+GOLD_TABLES = ["fct_hourly_demand", "fct_hourly_weather", "mart_demand_vs_weather"]
 
 # name of the view -> (file it needs, SQL that reads it). {path} is the file or glob.
 VIEWS = {
