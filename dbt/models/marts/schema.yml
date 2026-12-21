@@ -9,6 +9,10 @@ models:
         description: "EIA grid area code (CISO, ERCO, NYIS, FPL, PJM)."
         data_tests:
           - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_region')
+                field: area
       - name: hour_utc
         description: "Start of the hour, in UTC."
         data_tests:
@@ -27,6 +31,10 @@ models:
         description: "EIA grid area code. The weather is for one city of the area (see config.py)."
         data_tests:
           - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_region')
+                field: area
       - name: hour_utc
         description: "The hour, in UTC. Temperature is the value at that moment."
         data_tests:
