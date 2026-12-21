@@ -5,5 +5,6 @@ us_power_weather:
   outputs:
     dev:
       type: duckdb
-      path: ../data/warehouse.duckdb
+      # WAREHOUSE_PATH lets CI use another file; locally the default applies.
+      path: "{{ env_var('WAREHOUSE_PATH', '../data/warehouse.duckdb') }}"
       threads: 1

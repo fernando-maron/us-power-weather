@@ -1,12 +1,13 @@
 # A "source" is data that dbt did not build itself: here, the silver Parquet file.
 # {name} below is replaced by the table name, so eia_demand reads
 # data/silver/eia_demand.parquet (path relative to the dbt/ folder).
+# silver_dir is a dbt variable: CI sets another folder with --vars (see make dbt-ci).
 version: 2
 
 sources:
   - name: silver
     meta:
-      external_location: "../data/silver/{name}.parquet"
+      external_location: "{{ var('silver_dir', '../data/silver') }}/{name}.parquet"
     tables:
       - name: eia_demand
       - name: weather_hourly
