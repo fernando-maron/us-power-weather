@@ -22,3 +22,10 @@ def test_the_seed_has_the_same_cities_and_coordinates_as_config():
         assert row["city"] == area.city
         assert float(row["latitude"]) == area.lat
         assert float(row["longitude"]) == area.lon
+
+
+def test_dbt_provisional_days_matches_config():
+    text = Path("dbt/dbt_project.yml").read_text()
+    line = next(line for line in text.splitlines() if "provisional_days:" in line)
+    number = int(line.split(":")[1].split("#")[0])
+    assert number == config.PROVISIONAL_DAYS

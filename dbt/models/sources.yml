@@ -11,3 +11,12 @@ sources:
     tables:
       - name: eia_demand
       - name: weather_hourly
+
+  # Bronze: the raw JSON files that ingest wrote, one per fetch. The * in the
+  # path matches every area folder and every file. dbt's staging models read them.
+  - name: bronze
+    meta:
+      external_location: "{{ var('bronze_dir', '../data/bronze') }}/{name}/*/*.json"
+    tables:
+      - name: eia
+      - name: open-meteo

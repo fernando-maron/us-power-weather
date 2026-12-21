@@ -1,0 +1,28 @@
+# Describes the staging models (silver, in the medallion words) and their checks.
+version: 2
+
+models:
+  - name: stg_eia_demand
+    description: "EIA demand cleaned from bronze: one row per area, type (D or DF) and hour, the latest fetch winning."
+    columns:
+      - name: area
+        data_tests: [not_null]
+      - name: type
+        description: "D = actual demand, DF = day-ahead forecast."
+        data_tests: [not_null]
+      - name: hour_utc
+        data_tests: [not_null]
+      - name: value_mwh
+        description: "Megawatt-hours, as a number (EIA sends text)."
+      - name: is_provisional
+        description: "True if the hour was less than provisional_days old at its last fetch."
+
+  - name: stg_weather_hourly
+    description: "Open-Meteo temperature cleaned from bronze: one row per area and hour, future hours dropped."
+    columns:
+      - name: area
+        data_tests: [not_null]
+      - name: hour_utc
+        data_tests: [not_null]
+      - name: temperature_c
+        description: "Degrees Celsius. Empty if Open-Meteo had no value."

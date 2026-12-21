@@ -8,3 +8,7 @@ us_power_weather:
       # WAREHOUSE_PATH lets CI use another file; locally the default applies.
       path: "{{ env_var('WAREHOUSE_PATH', '../data/warehouse.duckdb') }}"
       threads: 1
+      # Casting a timestamp with a zone to a plain one uses the session zone. Fix it to
+      # UTC, like silver.py does, so results never depend on the computer's zone.
+      settings:
+        TimeZone: UTC
