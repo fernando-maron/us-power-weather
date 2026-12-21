@@ -3,8 +3,8 @@
 A batch data pipeline that asks one question: **how does weather drive
 electricity demand in the United States?**
 
-> **Status:** work in progress. Round 1 of 6 is done (EIA demand to a chart). Planned first showable version:
-> 2027-01-08. The pipeline is built in small steps, each one working end to end.
+> **Status:** work in progress. Rounds 1 and 2 of 6 are done (EIA demand and
+> Open-Meteo weather, joined, with charts). Planned first showable version: 2027-01-08. The pipeline is built in small steps, each one working end to end.
 > See [Where it stands](#where-it-stands) for what already runs.
 
 ## The question and who it is for
@@ -29,8 +29,8 @@ data scientist can use as a starting point for forecasts.
 Built in rounds, each one working end to end:
 
 1. Skeleton: EIA only, running locally (Python, DuckDB, one dbt model) **(done)**
-2. Add weather and join it with demand **(next)**
-3. dbt tests and CI on pull requests
+2. Add weather and join it with demand **(done)**
+3. dbt tests and CI on pull requests **(next)**
 4. Airflow: a daily run with retries and catch-up
 5. AWS with Terraform, and Athena as a second target
 6. Dashboard and documentation polish
@@ -39,32 +39,45 @@ After that: PySpark for larger data, European data and prices, a second cloud.
 
 ## Where it stands
 
-Round 1 works end to end on real EIA data:
+Rounds 1 and 2 work end to end on real EIA and Open-Meteo data.
+
+**Demand over time (California).** Dashed where EIA may still revise the value:
 
 ![Hourly electricity demand in California (CISO): demand as a blue line, dashed where EIA may still revise it, and EIA's day-ahead forecast in orange](docs/images/demand_CISO.png)
 
+**Demand against temperature (Philadelphia area, PJM).** Colder hours use more electricity (heating):
+
+![Hourly demand against air temperature in the PJM area for the last 30 days: demand is highest at the coldest temperatures and falls as it warms up](docs/images/demand_vs_temperature_PJM.png)
+
+Both charts show hourly values, so the time of day moves demand and temperature
+together. They show that the two move together, not that one causes the other.
+
 | Done (merged) | Next |
 |---|---|
-| Config for the 5 grid areas and the load settings | Open-Meteo weather and the join (round 2) |
-| HTTP client with retries that never logs the API key; call timings in the logs | A chart of demand against temperature (round 2) |
-| EIA client with paging | The full dbt star schema, more tests, dbt in CI (round 3) |
-| Bronze: every fetch saved as a raw JSON file | Airflow daily run (round 4) |
-| Ingest script for all five areas | AWS, Terraform and Athena (round 5) |
-| Silver: one clean row per area, type and hour (DuckDB) | Dashboard and final README (round 6) |
-| Gold: dbt model `fct_hourly_demand`, one row per area per hour, with its tests | |
-| `make explore` (a DuckDB web UI over bronze, silver and gold) and `make chart` | |
+| Config for the 5 grid areas and the load settings | The full dbt star schema, more tests, dbt in CI (round 3) |
+| HTTP client with retries that never logs the API key; call timings in the logs | Moving the silver cleaning into dbt (round 3) |
+| EIA client with paging; Open-Meteo client | Airflow daily run (round 4) |
+| Bronze: every fetch saved as a raw JSON file (EIA and weather) | AWS, Terraform and Athena (round 5) |
+| One `ingest` command for both sources, one area failing never stops the others | Dashboard and final README (round 6) |
+| Silver: clean rows for demand (one per area, type, hour) and weather (one per area, hour) | History back to 2024 (backfill) |
+| Gold (dbt): `fct_hourly_demand`, `fct_hourly_weather` and the join `mart_demand_vs_weather`, with 13 checks | |
+| `make explore` (a DuckDB web UI over every layer), `make chart`, `make chart-weather` | |
 | CI on every pull request; `main` is protected | |
 
 ## How the data flows
 
 ```
-EIA API  ──►  bronze (raw JSON, one file per fetch)  ──►  silver  ──►  gold (dbt)  ──►  chart
-Open-Meteo (round 2) ──►  bronze  ──────────────────────────┘
+EIA API    ──►  bronze/eia         ──►  silver demand   ──►  fct_hourly_demand ──┐
+                                                                                ├──►  mart_demand_vs_weather  ──►  charts
+Open-Meteo ──►  bronze/open-meteo  ──►  silver weather  ──►  fct_hourly_weather ─┘
 ```
 
-Gold today is one table, `fct_hourly_demand`: one row per area per hour (UTC)
-with actual demand and EIA's day-ahead forecast side by side. Hours that only
-have a forecast stay in, and gaps in EIA's data stay empty: nothing is filled in.
+Every gold table has one row per area per hour (UTC). `fct_hourly_demand` holds
+actual demand and EIA's day-ahead forecast side by side; hours that only have a
+forecast stay in. `fct_hourly_weather` holds the air temperature in degrees
+Celsius. The mart joins them on area and hour, and dbt tests prove that the
+join keeps one row per area-hour and that every hour with demand has a
+temperature. Gaps in the sources stay empty: nothing is filled in.
 
 Everything runs locally for now (files in `data/`, DuckDB as the engine). AWS
 comes in round 5.
@@ -76,7 +89,13 @@ These come from a 36-hour check of both APIs before any pipeline code was writte
 - EIA revises about 5% of hours, only during the first two days. Recent hours
   are marked **provisional** and the daily run re-fetches the last 4 days.
 - The Open-Meteo archive returns model-filled values, even for hours that
-  have not happened yet. Those hours will be dropped when weather is added.
+  have not happened yet. Silver drops every weather hour that had not started
+  when we fetched it.
+- One city stands for each grid area (for example Philadelphia for PJM), which
+  is a simplification: an area is much bigger than one city. Only the air
+  temperature is used so far.
+- The history is short: about five weeks, from the first 30-day loads. A
+  backfill to 2024 is planned.
 - An hour stays provisional until we fetch it again at least 3 days after it
   happened. That is why the daily run looks back 4 days (one more than the
   provisional window): each hour is fetched once more after it turns 3 days old
@@ -97,18 +116,19 @@ uv run pre-commit install    # run the checks before every commit
 make check                   # lint and test
 ```
 
-Fetch demand for the last 4 days (the daily load) of all five areas into `data/bronze/`, build
-silver and gold, then look at the tables and the chart:
+Fetch demand and weather for the last 4 days (the daily load) of all five areas
+into `data/bronze/`, build silver and gold, then look at the tables and the charts:
 
 ```bash
-uv run python -m us_power_weather.ingest              # the only step that calls the API
-uv run python -m us_power_weather.silver            # bronze -> silver
-make dbt                                            # silver -> gold, with tests
-make chart AREA=CISO                                # PNG in data/charts/
+uv run python -m us_power_weather.ingest   # the only step that calls the APIs (EIA and Open-Meteo)
+uv run python -m us_power_weather.silver   # bronze -> silver (demand and weather)
+make dbt                                   # silver -> gold, with tests
+make chart AREA=CISO                       # demand over time, PNG in data/charts/
+make chart-weather AREA=PJM                # demand against temperature
 make explore        # then open http://localhost:4213, press Enter to stop
 ```
 
-To do the four steps in one go (fetch, silver, gold, chart): `make refresh`.
+To do all of it in one go (fetch, silver, gold, both charts): `make refresh`.
 
 Stop `make explore` before running `make dbt` or `make refresh`: DuckDB lets only one program write
 to its file at a time.
