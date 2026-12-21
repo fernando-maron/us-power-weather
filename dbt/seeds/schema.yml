@@ -1,0 +1,22 @@
+# Describes the seed (a small CSV that dbt loads as a table) and its checks.
+version: 2
+
+seeds:
+  - name: dim_region
+    description: "Dimension: one row per grid area. Facts point to it through the area code."
+    columns:
+      - name: area
+        description: "EIA grid area code. The key of this table."
+        data_tests:
+          - unique
+          - not_null
+      - name: name
+        description: "Name of the grid operator."
+      - name: city
+        description: "The one city whose weather stands for the area (a simplification)."
+      - name: latitude
+        description: "Latitude of that city, in degrees."
+      - name: longitude
+        description: "Longitude of that city, in degrees."
+      - name: time_zone
+        description: "Local time zone of the area, used only to show local time in the dashboard. All stored times stay UTC."

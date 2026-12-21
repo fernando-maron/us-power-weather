@@ -1,0 +1,6 @@
+area,name,city,latitude,longitude,time_zone
+CISO,California ISO,Los Angeles,34.05,-118.24,America/Los_Angeles
+ERCO,ERCOT (most of Texas),Dallas,32.78,-96.80,America/Chicago
+NYIS,New York ISO,New York City,40.71,-74.01,America/New_York
+FPL,Florida Power and Light,Miami,25.76,-80.19,America/New_York
+PJM,PJM (Mid-Atlantic and Midwest),Philadelphia,39.95,-75.17,America/New_York
