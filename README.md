@@ -4,7 +4,8 @@ A batch data pipeline that asks one question: **how does weather drive
 electricity demand in the United States?**
 
 > **Status:** work in progress. Rounds 1 and 2 of 6 are done (EIA demand and
-> Open-Meteo weather, joined, with charts). Planned first showable version: 2027-01-08. The pipeline is built in small steps, each one working end to end.
+> Open-Meteo weather, joined, with charts) and round 3 (dbt star schema, tests and
+> CI) is under way. Planned first showable version: 2027-01-08. The pipeline is built in small steps, each one working end to end.
 > See [Where it stands](#where-it-stands) for what already runs.
 
 ## The question and who it is for
@@ -30,7 +31,7 @@ Built in rounds, each one working end to end:
 
 1. Skeleton: EIA only, running locally (Python, DuckDB, one dbt model) **(done)**
 2. Add weather and join it with demand **(done)**
-3. dbt tests and CI on pull requests **(next)**
+3. dbt star schema, tests, and dbt running in CI on pull requests **(in progress)**
 4. Airflow: a daily run with retries and catch-up
 5. AWS with Terraform, and Athena as a second target
 6. Dashboard and documentation polish
@@ -39,7 +40,7 @@ After that: PySpark for larger data, European data and prices, a second cloud.
 
 ## Where it stands
 
-Rounds 1 and 2 work end to end on real EIA and Open-Meteo data.
+Rounds 1 and 2 work end to end on real EIA and Open-Meteo data. Round 3 has added the dimension tables and dbt in CI (see the table below).
 
 **Demand over time (California).** Dashed where EIA may still revise the value:
 
@@ -54,13 +55,15 @@ together. They show that the two move together, not that one causes the other.
 
 | Done (merged) | Next |
 |---|---|
-| Config for the 5 grid areas and the load settings | The full dbt star schema, more tests, dbt in CI (round 3) |
-| HTTP client with retries that never logs the API key; call timings in the logs | Moving the silver cleaning into dbt (round 3) |
+| Config for the 5 grid areas and the load settings | Marts read the dbt staging models and `silver.py` is deleted (round 3) |
+| HTTP client with retries that never logs the API key; call timings in the logs | Docs and a decision record for the star schema (round 3) |
 | EIA client with paging; Open-Meteo client | Airflow daily run (round 4) |
 | Bronze: every fetch saved as a raw JSON file (EIA and weather) | AWS, Terraform and Athena (round 5) |
 | One `ingest` command for both sources, one area failing never stops the others | Dashboard and final README (round 6) |
 | Silver: clean rows for demand (one per area, type, hour) and weather (one per area, hour) | History back to 2024 (backfill) |
-| Gold (dbt): `fct_hourly_demand`, `fct_hourly_weather` and the join `mart_demand_vs_weather`, with 13 checks | |
+| Gold (dbt): two facts, three dimensions (`dim_region`, `dim_date`, `dim_hour`) and the join `mart_demand_vs_weather`, with 42 checks | |
+| dbt runs in CI on every pull request, on tiny fake data (`make dbt-ci`), so a broken model cannot be merged | |
+| dbt staging models for demand and weather, proven identical to the silver step on the real data | |
 | `make explore` (a DuckDB web UI over every layer), `make chart`, `make chart-weather` | |
 | CI on every pull request; `main` is protected | |
 
@@ -70,7 +73,13 @@ together. They show that the two move together, not that one causes the other.
 EIA API    ──►  bronze/eia         ──►  silver demand   ──►  fct_hourly_demand ──┐
                                                                                 ├──►  mart_demand_vs_weather  ──►  charts
 Open-Meteo ──►  bronze/open-meteo  ──►  silver weather  ──►  fct_hourly_weather ─┘
+
+dim_region, dim_date, dim_hour: the facts point to them, and dbt tests check it.
 ```
+
+The dbt staging models (`stg_eia_demand`, `stg_weather_hourly`) already read the
+bronze files and give the same rows as the silver step. In the next step the facts
+will read them and `silver.py` will go away.
 
 Every gold table has one row per area per hour (UTC). `fct_hourly_demand` holds
 actual demand and EIA's day-ahead forecast side by side; hours that only have a
@@ -122,7 +131,8 @@ into `data/bronze/`, build silver and gold, then look at the tables and the char
 ```bash
 uv run python -m us_power_weather.ingest   # the only step that calls the APIs (EIA and Open-Meteo)
 uv run python -m us_power_weather.silver   # bronze -> silver (demand and weather)
-make dbt                                   # silver -> gold, with tests
+make dbt                                   # silver -> gold, with tests (42 checks)
+make dbt-ci                                # the same on tiny fake data in data/ci, as CI does
 make chart AREA=CISO                       # demand over time, PNG in data/charts/
 make chart-weather AREA=PJM                # demand against temperature
 make explore        # then open http://localhost:4213, press Enter to stop
