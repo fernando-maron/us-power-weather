@@ -11,3 +11,6 @@ models:
 
 flags:
   send_anonymous_usage_stats: false   # do not report usage to dbt Labs
+
+vars:
+  provisional_days: 3   # same number as PROVISIONAL_DAYS in config.py (a test checks)
