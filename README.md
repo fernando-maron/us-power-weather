@@ -3,9 +3,9 @@
 A batch data pipeline that asks one question: **how does weather drive
 electricity demand in the United States?**
 
-> **Status:** work in progress. Rounds 1 and 2 of 6 are done (EIA demand and
-> Open-Meteo weather, joined, with charts) and round 3 (dbt star schema, tests and
-> CI) is under way. Planned first showable version: 2027-01-08. The pipeline is built in small steps, each one working end to end.
+> **Status:** work in progress. Rounds 1 to 3 of 6 are done (EIA demand and
+> Open-Meteo weather, joined, with charts; a dbt star schema with tests, run in CI).
+> Planned first showable version: 2027-01-08. The pipeline is built in small steps, each one working end to end.
 > See [Where it stands](#where-it-stands) for what already runs.
 
 ## The question and who it is for
@@ -31,8 +31,8 @@ Built in rounds, each one working end to end:
 
 1. Skeleton: EIA only, running locally (Python, DuckDB, one dbt model) **(done)**
 2. Add weather and join it with demand **(done)**
-3. dbt star schema, tests, and dbt running in CI on pull requests **(in progress)**
-4. Airflow: a daily run with retries and catch-up
+3. dbt star schema, tests, and dbt running in CI on pull requests **(done)**
+4. Airflow: a daily run with retries and catch-up **(next)**
 5. AWS with Terraform, and Athena as a second target
 6. Dashboard and documentation polish
 
@@ -40,7 +40,7 @@ After that: PySpark for larger data, European data and prices, a second cloud.
 
 ## Where it stands
 
-Rounds 1 and 2 work end to end on real EIA and Open-Meteo data. Round 3 has added the dimension tables and dbt in CI (see the table below).
+Rounds 1 to 3 work end to end on real EIA and Open-Meteo data.
 
 **Demand over time (California).** Dashed where EIA may still revise the value:
 
@@ -55,12 +55,12 @@ together. They show that the two move together, not that one causes the other.
 
 | Done (merged) | Next |
 |---|---|
-| Config for the 5 grid areas and the load settings | Docs and a decision record for the star schema (round 3) |
-| HTTP client with retries that never logs the API key; call timings in the logs | Docs and a decision record for the star schema (round 3) |
-| EIA client with paging; Open-Meteo client | Airflow daily run (round 4) |
-| Bronze: every fetch saved as a raw JSON file (EIA and weather) | AWS, Terraform and Athena (round 5) |
-| One `ingest` command for both sources, one area failing never stops the others | Dashboard and final README (round 6) |
-| Staging (silver) in dbt: clean rows for demand (one per area, type, hour) and weather (one per area, hour), read straight from the bronze files | History back to 2024 (backfill) |
+| Config for the 5 grid areas and the load settings | Airflow daily run (round 4) |
+| HTTP client with retries that never logs the API key; call timings in the logs | AWS, Terraform and Athena (round 5) |
+| EIA client with paging; Open-Meteo client | Dashboard and final README (round 6) |
+| Bronze: every fetch saved as a raw JSON file (EIA and weather) | History back to 2024 (backfill) |
+| One `ingest` command for both sources, one area failing never stops the others | A temperature unit toggle (Celsius or Fahrenheit) |
+| Staging (silver) in dbt: clean rows for demand (one per area, type, hour) and weather (one per area, hour), read straight from the bronze files | |
 | Gold (dbt): two facts, three dimensions (`dim_region`, `dim_date`, `dim_hour`) and the join `mart_demand_vs_weather`, with 42 checks | |
 | dbt runs in CI on every pull request, on tiny fake data (`make dbt-ci`), so a broken model cannot be merged | |
 | The cleaning moved from a Python step into dbt: same rows as before on the real data, and the old tests were ported | |
@@ -90,6 +90,16 @@ temperature. Gaps in the sources stay empty: nothing is filled in.
 
 Everything runs locally for now (files in `data/`, DuckDB as the engine). AWS
 comes in round 5.
+
+## Design decisions
+
+Short records of the choices that shape the project, with the options considered:
+
+- [1. A star schema, plus one wide mart for the question](docs/adr/0001-star-schema-plus-one-wide-mart.md)
+- [2. dbt staging replaces the Python silver step](docs/adr/0002-dbt-staging-replaces-the-python-silver-step.md)
+
+`make dbt-docs` builds dbt's documentation site (every table, column and test, plus
+the lineage graph) and serves it at http://localhost:8080.
 
 ## Known limits of the data
 
@@ -132,6 +142,7 @@ into `data/bronze/`, build staging and gold with dbt, then look at the tables an
 uv run python -m us_power_weather.ingest   # the only step that calls the APIs (EIA and Open-Meteo)
 make dbt                                   # bronze -> staging -> gold, with tests (42 checks)
 make dbt-ci                                # the same on tiny fake data in data/ci, as CI does
+make dbt-docs                              # dbt's documentation site and lineage graph
 make chart AREA=CISO                       # demand over time, PNG in data/charts/
 make chart-weather AREA=PJM                # demand against temperature
 make explore        # then open http://localhost:4213, press Enter to stop
