@@ -32,6 +32,10 @@ x-airflow-common: &airflow-common
     AIRFLOW__CORE__EXECUTION_API_SERVER_URL: "http://airflow-apiserver:8080/execution/"
     AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW__API_AUTH__JWT_SECRET}
     AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: "true"
+    # dbt's cache stores absolute paths. The container sees the project at
+    # /opt/pipeline, the PC at /home/..., so they must not share dbt/target.
+    DBT_TARGET_PATH: /tmp/dbt-target
+    DBT_LOG_PATH: /tmp/dbt-logs
   volumes:
     - ./dags:/opt/airflow/dags # the DAG files
     - ./logs:/opt/airflow/logs # task logs, visible on your PC
