@@ -1,7 +1,7 @@
 # Short names for the commands we use all the time. Run them as `make <name>`.
 # (The indentation below must be a tab, not spaces: make requires it.)
 
-.PHONY: help test lint format check explore dbt dbt-ci dbt-docs chart chart-weather refresh
+.PHONY: help test lint format check explore dbt dbt-ci dbt-docs airflow-env airflow-up airflow-down chart chart-weather refresh
 
 help:  ## List the commands
 	@grep -E '^[a-z-]+:.*##' Makefile | sed 's/:.*##/ -/'
@@ -30,6 +30,18 @@ dbt-ci:  ## Run dbt on tiny fake data in data/ci (this is what CI does; your rea
 
 dbt-docs:  ## Build dbt's documentation site and open it: http://localhost:8080 (Ctrl+C to stop)
 	cd dbt && uv run dbt docs generate --profiles-dir . && uv run dbt docs serve --profiles-dir .
+
+airflow-env:  ## Create airflow/.env with fresh secrets (once)
+	@test -f airflow/.env && echo "airflow/.env already exists" || { \
+	  printf 'AIRFLOW_UID=%s\nFERNET_KEY=%s\nAIRFLOW__API_AUTH__JWT_SECRET=%s\n' \
+	    "$$(id -u)" "$$(openssl rand -base64 32 | tr '+/' '-_')" "$$(openssl rand -hex 32)" > airflow/.env; \
+	  chmod 600 airflow/.env; echo "created airflow/.env"; }
+
+airflow-up:  ## Start Airflow (build the image first time): http://localhost:8080, user airflow
+	docker compose -f airflow/docker-compose.yaml up -d --build
+
+airflow-down:  ## Stop Airflow (its run history is kept; add -v to the command to wipe it)
+	docker compose -f airflow/docker-compose.yaml down
 
 AREA ?= CISO
 DAYS ?= 7

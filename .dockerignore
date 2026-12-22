@@ -1,0 +1,7 @@
+# The Airflow image is built from the repository root, but it only needs the
+# files that say which packages to install. Everything else (data, .venv, .git)
+# stays out of the build, so the build is fast and nothing private gets copied.
+*
+!pyproject.toml
+!uv.lock
+!.python-version
