@@ -1,0 +1,132 @@
+# Airflow for this project, based on the official docker-compose file of Airflow 3.4.
+# https://airflow.apache.org/docs/apache-airflow/stable/howto/docker-compose/index.html
+#
+# What we changed from the official file:
+#   - LocalExecutor instead of CeleryExecutor: tasks run inside the scheduler. That
+#     removes redis, the celery worker and flower, which one pipeline does not need.
+#   - No triggerer (only needed for "deferrable" operators, which we do not use).
+#   - Our own image (airflow/Dockerfile) with the project's packages.
+#   - Our code and data are mounted from the repository (see "volumes").
+#   - The web UI listens on this computer only (127.0.0.1), not on the network.
+#   - Example DAGs are off.
+#
+# Run it with make airflow-env (once), make airflow-up and make airflow-down.
+name: us-power-weather-airflow
+
+x-airflow-common: &airflow-common
+  image: us-power-weather-airflow:local
+  build:
+    context: ..
+    dockerfile: airflow/Dockerfile
+  env_file:
+    - .env # airflow/.env: made by `make airflow-env` (git-ignored)
+    - path: ../.env # the EIA API key, if the file exists (git-ignored)
+      required: false
+  environment: &airflow-common-env
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__CORE__AUTH_MANAGER: airflow.providers.fab.auth_manager.fab_auth_manager.FabAuthManager
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg://airflow:airflow@postgres/airflow
+    AIRFLOW__CORE__FERNET_KEY: ${FERNET_KEY}
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__EXECUTION_API_SERVER_URL: "http://airflow-apiserver:8080/execution/"
+    AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW__API_AUTH__JWT_SECRET}
+    AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: "true"
+  volumes:
+    - ./dags:/opt/airflow/dags # the DAG files
+    - ./logs:/opt/airflow/logs # task logs, visible on your PC
+    - ../src:/opt/pipeline/src # our Python code
+    - ../dbt:/opt/pipeline/dbt # our dbt project
+    - ../data:/opt/pipeline/data # bronze files and the warehouse, same folder as on the PC
+  user: "${AIRFLOW_UID:-50000}:0"
+  depends_on: &airflow-common-depends-on
+    postgres:
+      condition: service_healthy
+
+services:
+  # Airflow's own bookkeeping (which runs happened, their state). Not our data.
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow
+      POSTGRES_DB: airflow
+    volumes:
+      - postgres-db-volume:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "airflow"]
+      interval: 10s
+      retries: 5
+      start_period: 5s
+    restart: always
+
+  # The web UI and the API.
+  airflow-apiserver:
+    <<: *airflow-common
+    command: api-server
+    ports:
+      - "127.0.0.1:8080:8080"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8080/api/v2/monitor/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: always
+    depends_on:
+      <<: *airflow-common-depends-on
+      airflow-init:
+        condition: service_completed_successfully
+
+  # Decides what runs when, and runs the tasks (LocalExecutor).
+  airflow-scheduler:
+    <<: *airflow-common
+    command: scheduler
+    healthcheck:
+      test: ["CMD-SHELL", 'airflow jobs check --job-type SchedulerJob --hostname "$${HOSTNAME}"']
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: always
+    depends_on:
+      <<: *airflow-common-depends-on
+      airflow-init:
+        condition: service_completed_successfully
+
+  # Reads the DAG files and keeps the list of DAGs up to date.
+  airflow-dag-processor:
+    <<: *airflow-common
+    command: dag-processor
+    healthcheck:
+      test: ["CMD-SHELL", 'airflow jobs check --job-type DagProcessorJob --hostname "$${HOSTNAME}"']
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: always
+    depends_on:
+      <<: *airflow-common-depends-on
+      airflow-init:
+        condition: service_completed_successfully
+
+  # Runs once at start: prepares the database and creates the admin user.
+  airflow-init:
+    <<: *airflow-common
+    entrypoint: /bin/bash
+    command:
+      - -c
+      - |
+        mkdir -p /opt/airflow/logs /opt/airflow/dags
+        chown -R "${AIRFLOW_UID:-50000}:0" /opt/airflow/logs /opt/airflow/dags
+        exec /entrypoint airflow version
+    environment:
+      <<: *airflow-common-env
+      _AIRFLOW_DB_MIGRATE: "true"
+      _AIRFLOW_WWW_USER_CREATE: "true"
+      _AIRFLOW_WWW_USER_USERNAME: airflow
+      _AIRFLOW_WWW_USER_PASSWORD: airflow # local only: the UI is not reachable from the network
+    user: "0:0"
+
+volumes:
+  postgres-db-volume:

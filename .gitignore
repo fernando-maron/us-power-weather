@@ -34,3 +34,6 @@ logs/
 target/
 dbt_packages/
 .user.yml
+
+# Airflow: task logs written by the containers (airflow/.env is already covered by .env)
+airflow/logs/
