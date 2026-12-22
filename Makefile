@@ -4,7 +4,7 @@
 .PHONY: help test lint format check explore dbt dbt-ci dbt-docs chart chart-weather refresh
 
 help:  ## List the commands
-	@grep -E '^[a-z]+:.*##' Makefile | sed 's/:.*##/ -/'
+	@grep -E '^[a-z-]+:.*##' Makefile | sed 's/:.*##/ -/'
 
 test:  ## Run the tests
 	uv run pytest

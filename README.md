@@ -5,8 +5,9 @@ electricity demand in the United States?**
 
 > **Status:** work in progress. Rounds 1 to 3 of 6 are done (EIA demand and
 > Open-Meteo weather, joined, with charts; a dbt star schema with tests, run in CI).
-> Planned first showable version: 2027-01-08. The pipeline is built in small steps, each one working end to end.
-> See [Where it stands](#where-it-stands) for what already runs.
+> Planned first showable version: 2027-01-08. The pipeline is built in small
+> steps, each one working end to end. See [Where it stands](#where-it-stands)
+> for what already runs.
 
 ## The question and who it is for
 
@@ -60,10 +61,9 @@ together. They show that the two move together, not that one causes the other.
 | EIA client with paging; Open-Meteo client | Dashboard and final README (round 6) |
 | Bronze: every fetch saved as a raw JSON file (EIA and weather) | History back to 2024 (backfill) |
 | One `ingest` command for both sources, one area failing never stops the others | A temperature unit toggle (Celsius or Fahrenheit) |
-| Staging (silver) in dbt: clean rows for demand (one per area, type, hour) and weather (one per area, hour), read straight from the bronze files | |
+| Staging (silver) in dbt: clean rows for demand (one per area, type, hour) and weather (one per area, hour), read straight from the bronze files. It replaced a Python step with the same rows on the real data, and the old tests were ported | |
 | Gold (dbt): two facts, three dimensions (`dim_region`, `dim_date`, `dim_hour`) and the join `mart_demand_vs_weather`, with 42 checks | |
 | dbt runs in CI on every pull request, on tiny fake data (`make dbt-ci`), so a broken model cannot be merged | |
-| The cleaning moved from a Python step into dbt: same rows as before on the real data, and the old tests were ported | |
 | `make explore` (a DuckDB web UI over every layer), `make chart`, `make chart-weather` | |
 | CI on every pull request; `main` is protected | |
 
@@ -101,6 +101,16 @@ Short records of the choices that shape the project, with the options considered
 `make dbt-docs` builds dbt's documentation site (every table, column and test, plus
 the lineage graph) and serves it at http://localhost:8080.
 
+## How it is checked
+
+- Every change goes through a pull request. `main` is protected: a pull request
+  and a passing CI check are required, for everyone.
+- CI runs ruff (lint and format), pytest (82 tests, none of them calls an API),
+  dbt on tiny fake data (42 checks: one row per key, no gaps in the join, every
+  fact row has its dimension rows) and a secret scan over the whole git history.
+- Pre-commit hooks run ruff and the secret scan before each commit.
+- The API key lives only in a git-ignored `.env` file and never appears in logs.
+
 ## Known limits of the data
 
 These come from a 36-hour check of both APIs before any pipeline code was written:
@@ -124,6 +134,16 @@ These come from a 36-hour check of both APIs before any pipeline code was writte
   net, planned for the Airflow round; for now `ingest --days 30`).
 - Both APIs time out now and then, so every call retries with growing waits.
 - All times are UTC. One row means one area in one hour.
+
+## Project layout
+
+```
+src/us_power_weather/   the Python pipeline: config, http (retries), eia, weather,
+                        bronze, ingest, plus the charts and the explorer
+dbt/                    staging models, marts (facts, dimensions, the join), seeds, tests
+tests/                  one test file per code file
+docs/adr/               decision records
+```
 
 ## Development
 
