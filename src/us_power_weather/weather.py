@@ -4,7 +4,7 @@ Returns the answer exactly as Open-Meteo sends it. It looks like this:
     {"latitude": 34.06, ..., "hourly_units": {"temperature_2m": "°C"},
      "hourly": {"time": ["2026-12-10T00:00", ...], "temperature_2m": [18.9, ...]}}
 That is two parallel lists, not rows. Turning them into rows happens later, in
-silver. Bronze keeps what the API said.
+dbt staging. Bronze keeps what the API said.
 
 Things we learned from the real API:
   - It needs no API key.

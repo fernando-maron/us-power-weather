@@ -7,7 +7,7 @@ Run it from the project folder:
     make explore
 Then open http://localhost:4213 in your browser and press Enter here to stop.
 
-When a new table appears, add one entry to VIEWS (files) or GOLD_TABLES (dbt).
+When a new table appears, add one entry to VIEWS (files), STAGING_TABLES or GOLD_TABLES (dbt).
 """
 
 import logging
@@ -20,9 +20,20 @@ log = logging.getLogger(__name__)
 # Where the explorer keeps its views (inside data/, which git ignores).
 EXPLORE_DB = Path("data/explore.duckdb")
 
-# Tables that dbt builds into data/warehouse.duckdb. Each one gets a view
-# called gold_<table>.
-GOLD_TABLES = ["fct_hourly_demand", "fct_hourly_weather", "mart_demand_vs_weather"]
+# Tables that dbt builds into data/warehouse.duckdb. Each one gets a view,
+# named <layer>_<table> so you can tell the layers apart in the explorer.
+STAGING_TABLES = ["stg_eia_demand", "stg_weather_hourly"]  # silver, in medallion words
+GOLD_TABLES = [
+    "fct_hourly_demand",
+    "fct_hourly_weather",
+    "mart_demand_vs_weather",
+    "dim_region",
+    "dim_date",
+    "dim_hour",
+]
+WAREHOUSE_VIEWS = {f"staging_{t.removeprefix('stg_')}": t for t in STAGING_TABLES} | {
+    f"gold_{t}": t for t in GOLD_TABLES
+}
 
 # name of the view -> (file it needs, SQL that reads it). {path} is the file or glob.
 VIEWS = {
@@ -56,16 +67,6 @@ VIEWS = {
         FROM read_json_auto('{path}')
         """,
     ),
-    # Silver weather: one row per area and hour (latest fetch), future hours dropped.
-    "silver_weather_hourly": (
-        "silver/weather_hourly.parquet",
-        "SELECT * FROM read_parquet('{path}')",
-    ),
-    # Silver: one row per area, type and hour (the latest fetch), typed.
-    "silver_eia_demand": (
-        "silver/eia_demand.parquet",
-        "SELECT * FROM read_parquet('{path}')",
-    ),
 }
 
 
@@ -73,7 +74,7 @@ def create_views(con, data_dir=Path("data")):
     """Create (or replace) a view for each table whose files exist.
 
     Returns the names of the views created. A table that does not exist yet
-    (for example silver before you build it) is skipped with a log message.
+    (for example the warehouse before you run dbt) is skipped with a log message.
     """
     # Times are shown in UTC, whatever the time zone of this computer.
     con.execute("SET TimeZone = 'UTC'")
@@ -87,37 +88,37 @@ def create_views(con, data_dir=Path("data")):
         path = data_dir.resolve() / file_pattern
         con.execute(f"CREATE OR REPLACE VIEW {name} AS {sql.format(path=path)}")
         created.append(name)
-    created += create_gold_views(con, data_dir)
+    created += create_warehouse_views(con, data_dir)
     return created
 
 
-def create_gold_views(con, data_dir):
-    """Add a view for each gold table that dbt built in data/warehouse.duckdb.
+def create_warehouse_views(con, data_dir):
+    """Add a view for each table that dbt built in data/warehouse.duckdb.
 
-    Gold lives in its own DuckDB file, so we attach it read-only first.
+    Staging and gold live in their own DuckDB file, so we attach it read-only first.
     Returns the names of the views created.
     """
     warehouse = data_dir / "warehouse.duckdb"
     if not warehouse.exists():
-        log.warning("gold skipped: %s does not exist (run make dbt)", warehouse)
+        log.warning("warehouse skipped: %s does not exist (run make dbt)", warehouse)
         return []
     con.execute(
         f"ATTACH IF NOT EXISTS '{warehouse.resolve()}' AS warehouse (READ_ONLY)"
     )
     created = []
-    for table in GOLD_TABLES:
+    for view, table in WAREHOUSE_VIEWS.items():
         found = con.execute(
             "SELECT count(*) FROM duckdb_tables() "
             "WHERE database_name = 'warehouse' AND table_name = ?",
             [table],
         ).fetchone()[0]
         if not found:
-            log.warning("gold_%s skipped: not built yet (run make dbt)", table)
+            log.warning("%s skipped: %s not built yet (run make dbt)", view, table)
             continue
         con.execute(
-            f"CREATE OR REPLACE VIEW gold_{table} AS SELECT * FROM warehouse.main.{table}"
+            f"CREATE OR REPLACE VIEW {view} AS SELECT * FROM warehouse.main.{table}"
         )
-        created.append(f"gold_{table}")
+        created.append(view)
     return created
 
 

@@ -1,7 +1,7 @@
 """Fetch hourly demand (D) and day-ahead forecast (DF) from the EIA API.
 
 Returns the rows exactly as EIA sends them. Cleaning (for example turning the
-text in "value" into a number) happens later, in silver.
+text in "value" into a number) happens later, in dbt staging.
 """
 
 import os

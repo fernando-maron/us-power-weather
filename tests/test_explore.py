@@ -26,29 +26,31 @@ def write_bronze(data_dir):
     (folder / "2026-12-17T100000Z.json").write_text(json.dumps(content))
 
 
-def write_silver(data_dir):
-    folder = data_dir / "silver"
-    folder.mkdir(parents=True)
-    duckdb.sql(
-        f"COPY (SELECT 'CISO' AS area, 100.0 AS value_mwh) "
-        f"TO '{folder / 'eia_demand.parquet'}' (FORMAT parquet)"
+def write_warehouse(data_dir):
+    con = duckdb.connect(str(data_dir / "warehouse.duckdb"))
+    con.execute(
+        "CREATE TABLE stg_eia_demand AS SELECT 'CISO' AS area, 100.0 AS value_mwh"
     )
+    con.execute(
+        "CREATE TABLE fct_hourly_demand AS SELECT 'CISO' AS area, 100.0 AS demand_mwh"
+    )
+    con.close()
 
 
 def test_creates_a_view_for_each_table_that_exists(tmp_path):
     write_bronze(tmp_path)
-    write_silver(tmp_path)
+    write_warehouse(tmp_path)
     con = duckdb.connect()
 
     created = explore.create_views(con, tmp_path)
 
-    assert created == ["bronze_eia", "silver_eia_demand"]
+    assert created == ["bronze_eia", "staging_eia_demand", "gold_fct_hourly_demand"]
     assert con.execute("SELECT count(*) FROM bronze_eia").fetchone() == (1,)
-    assert con.execute("SELECT count(*) FROM silver_eia_demand").fetchone() == (1,)
+    assert con.execute("SELECT count(*) FROM staging_eia_demand").fetchone() == (1,)
 
 
 def test_skips_a_table_that_does_not_exist_yet(tmp_path):
-    write_bronze(tmp_path)  # no silver yet
+    write_bronze(tmp_path)  # no warehouse yet
     con = duckdb.connect()
 
     created = explore.create_views(con, tmp_path)
@@ -68,21 +70,13 @@ def test_bronze_view_shows_the_value_as_text_like_eia_sent_it(tmp_path):
     assert row == ("CISO", "D", "2026-12-17T08", "100")
 
 
-def write_warehouse(data_dir):
-    con = duckdb.connect(str(data_dir / "warehouse.duckdb"))
-    con.execute(
-        "CREATE TABLE fct_hourly_demand AS SELECT 'CISO' AS area, 100.0 AS demand_mwh"
-    )
-    con.close()
-
-
 def test_adds_a_gold_view_for_each_table_dbt_built(tmp_path):
     write_warehouse(tmp_path)
     con = duckdb.connect()
 
     created = explore.create_views(con, tmp_path)
 
-    assert created == ["gold_fct_hourly_demand"]
+    assert "gold_fct_hourly_demand" in created
     assert con.execute("SELECT count(*) FROM gold_fct_hourly_demand").fetchone() == (1,)
 
 
