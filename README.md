@@ -59,13 +59,14 @@ together. They show that the two move together, not that one causes the other.
 |---|---|
 | Config for the 5 grid areas and the load settings | AWS, Terraform and Athena (round 5) |
 | HTTP client with retries that never logs the API key; call timings in the logs | Dashboard and final README (round 6) |
-| EIA client with paging; Open-Meteo client | History back to 2024 (backfill) |
-| Bronze: every fetch saved as a raw JSON file (EIA and weather) | A temperature unit toggle (Celsius or Fahrenheit) |
+| EIA client with paging; Open-Meteo client | A temperature unit toggle (Celsius or Fahrenheit) |
+| Bronze: every fetch saved as a raw JSON file (EIA and weather) | |
 | One `ingest` command for both sources, one area failing never stops the others | |
 | Staging (silver) in dbt: clean rows for demand (one per area, type, hour) and weather (one per area, hour), read straight from the bronze files. It replaced a Python step with the same rows on the real data, and the old tests were ported | |
 | Gold (dbt): two facts, three dimensions (`dim_region`, `dim_date`, `dim_hour`) and the join `mart_demand_vs_weather`, with 42 checks | |
 | dbt runs in CI on every pull request, on tiny fake data (`make dbt-ci`), so a broken model cannot be merged | |
 | `make explore` (a DuckDB web UI over every layer), `make chart`, `make chart-weather` | |
+| History back to 2024-01-01 (three years, 26,089 hours for each of the five areas), one `ingest --days 1087` run |
 | Airflow in Docker (round 4): a daily DAG (fetch 4 days, then dbt) and a weekly one (30 days), with retries; reruns leave the gold tables identical (tested) | |
 | CI on every pull request; `main` is protected | |
 
@@ -148,8 +149,14 @@ These come from a 36-hour check of both APIs before any pipeline code was writte
 - One city stands for each grid area (for example Philadelphia for PJM), which
   is a simplification: an area is much bigger than one city. Only the air
   temperature is used so far.
-- The history is short: about five weeks, from the first 30-day loads. A
-  backfill to 2024 is planned.
+- The history starts on 2024-01-01 (UTC): three years, 26,089 hours per area
+  (about 65 MB of raw JSON in bronze). It came from one `ingest --days 1087`
+  run, about two and a half minutes for both sources. The older hours were
+  fetched once, long after they happened, so they are final, not provisional.
+- EIA has holes and bad values, and we do not fix them: FPL is missing 49 hours,
+  PJM 22, and NYIS reports exactly 0 MWh for 11 hours (grid-data outages, for
+  example 2026-02-10, hours 00 to 05). Charts and averages should leave
+  those hours out.
 - An hour stays provisional until we fetch it again at least 3 days after it
   happened. That is why the daily run looks back 4 days (one more than the
   provisional window): each hour is fetched once more after it turns 3 days old
