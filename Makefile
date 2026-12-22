@@ -28,8 +28,8 @@ dbt-ci:  ## Run dbt on tiny fake data in data/ci (this is what CI does; your rea
 	uv run python -m us_power_weather.ci_data
 	cd dbt && WAREHOUSE_PATH=../data/ci/warehouse.duckdb uv run dbt build --profiles-dir . --vars '{bronze_dir: ../data/ci/bronze}'
 
-dbt-docs:  ## Build dbt's documentation site and open it: http://localhost:8080 (Ctrl+C to stop)
-	cd dbt && uv run dbt docs generate --profiles-dir . && uv run dbt docs serve --profiles-dir .
+dbt-docs:  ## Build dbt's documentation site and open it: http://localhost:8081 (Ctrl+C to stop)
+	cd dbt && uv run dbt docs generate --profiles-dir . && uv run dbt docs serve --profiles-dir . --port 8081
 
 airflow-env:  ## Create airflow/.env with fresh secrets (once)
 	@test -f airflow/.env && echo "airflow/.env already exists" || { \

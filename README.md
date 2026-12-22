@@ -124,7 +124,7 @@ Short records of the choices that shape the project, with the options considered
 - [3. Airflow in Docker, LocalExecutor, a 4-day window instead of catch-up](docs/adr/0003-airflow-in-docker-with-a-four-day-window.md)
 
 `make dbt-docs` builds dbt's documentation site (every table, column and test, plus
-the lineage graph) and serves it at http://localhost:8080 (the same port as Airflow, so stop one first).
+the lineage graph) and serves it at http://localhost:8081 (Airflow keeps 8080, so both can run together).
 
 ## How it is checked
 
