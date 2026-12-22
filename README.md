@@ -3,8 +3,9 @@
 A batch data pipeline that asks one question: **how does weather drive
 electricity demand in the United States?**
 
-> **Status:** work in progress. Rounds 1 to 3 of 6 are done (EIA demand and
-> Open-Meteo weather, joined, with charts; a dbt star schema with tests, run in CI).
+> **Status:** work in progress. Rounds 1 to 4 of 6 are done (EIA demand and
+> Open-Meteo weather, joined, with charts; a dbt star schema with tests, run in CI;
+> a daily Airflow run in Docker).
 > Planned first showable version: 2027-01-08. The pipeline is built in small
 > steps, each one working end to end. See [Where it stands](#where-it-stands)
 > for what already runs.
@@ -33,15 +34,15 @@ Built in rounds, each one working end to end:
 1. Skeleton: EIA only, running locally (Python, DuckDB, one dbt model) **(done)**
 2. Add weather and join it with demand **(done)**
 3. dbt star schema, tests, and dbt running in CI on pull requests **(done)**
-4. Airflow: a daily run with retries and catch-up **(next)**
-5. AWS with Terraform, and Athena as a second target
+4. Airflow in Docker: a daily run with retries, and a weekly 30-day safety net **(done)**
+5. AWS with Terraform, and Athena as a second target **(next)**
 6. Dashboard and documentation polish
 
 After that: PySpark for larger data, European data and prices, a second cloud.
 
 ## Where it stands
 
-Rounds 1 to 3 work end to end on real EIA and Open-Meteo data.
+Rounds 1 to 4 work end to end on real EIA and Open-Meteo data.
 
 **Demand over time (California).** Dashed where EIA may still revise the value:
 
@@ -56,15 +57,16 @@ together. They show that the two move together, not that one causes the other.
 
 | Done (merged) | Next |
 |---|---|
-| Config for the 5 grid areas and the load settings | Airflow daily run (round 4) |
-| HTTP client with retries that never logs the API key; call timings in the logs | AWS, Terraform and Athena (round 5) |
-| EIA client with paging; Open-Meteo client | Dashboard and final README (round 6) |
-| Bronze: every fetch saved as a raw JSON file (EIA and weather) | History back to 2024 (backfill) |
-| One `ingest` command for both sources, one area failing never stops the others | A temperature unit toggle (Celsius or Fahrenheit) |
+| Config for the 5 grid areas and the load settings | AWS, Terraform and Athena (round 5) |
+| HTTP client with retries that never logs the API key; call timings in the logs | Dashboard and final README (round 6) |
+| EIA client with paging; Open-Meteo client | History back to 2024 (backfill) |
+| Bronze: every fetch saved as a raw JSON file (EIA and weather) | A temperature unit toggle (Celsius or Fahrenheit) |
+| One `ingest` command for both sources, one area failing never stops the others | |
 | Staging (silver) in dbt: clean rows for demand (one per area, type, hour) and weather (one per area, hour), read straight from the bronze files. It replaced a Python step with the same rows on the real data, and the old tests were ported | |
 | Gold (dbt): two facts, three dimensions (`dim_region`, `dim_date`, `dim_hour`) and the join `mart_demand_vs_weather`, with 42 checks | |
 | dbt runs in CI on every pull request, on tiny fake data (`make dbt-ci`), so a broken model cannot be merged | |
 | `make explore` (a DuckDB web UI over every layer), `make chart`, `make chart-weather` | |
+| Airflow in Docker (round 4): a daily DAG (fetch 4 days, then dbt) and a weekly one (30 days), with retries; reruns leave the gold tables identical (tested) | |
 | CI on every pull request; `main` is protected | |
 
 ## How the data flows
@@ -91,21 +93,44 @@ temperature. Gaps in the sources stay empty: nothing is filled in.
 Everything runs locally for now (files in `data/`, DuckDB as the engine). AWS
 comes in round 5.
 
+## How it runs: Airflow in Docker
+
+```
+daily_refresh    every day 12:00 UTC      ingest (last 4 days)  ──►  dbt build
+weekly_backfill  Sundays 15:00 UTC        ingest (last 30 days) ──►  dbt build
+```
+
+```bash
+make airflow-env    # once: makes airflow/.env with random secrets (git-ignored)
+make airflow-up     # builds the image, starts 4 containers (about 1.1 GB of memory)
+# open http://localhost:8080 (user airflow, password airflow; reachable from your PC only)
+# new DAGs start paused: flip the toggle on daily_refresh to schedule it
+make airflow-down   # stop; the run history is kept
+```
+
+Tasks run inside the container, in their own virtualenv, on the same `src/`,
+`dbt/` and `data/` folders as the PC. A task fails loudly if any area fails or
+any of the 42 dbt checks fails, and Airflow retries it twice. Both DAGs are safe
+to run again: a test runs dbt twice and re-fetches the same hours, and the gold
+tables must stay identical. A missed day needs no catch-up, because the next
+run fetches 4 days again (see decision 3).
+
 ## Design decisions
 
 Short records of the choices that shape the project, with the options considered:
 
 - [1. A star schema, plus one wide mart for the question](docs/adr/0001-star-schema-plus-one-wide-mart.md)
 - [2. dbt staging replaces the Python silver step](docs/adr/0002-dbt-staging-replaces-the-python-silver-step.md)
+- [3. Airflow in Docker, LocalExecutor, a 4-day window instead of catch-up](docs/adr/0003-airflow-in-docker-with-a-four-day-window.md)
 
 `make dbt-docs` builds dbt's documentation site (every table, column and test, plus
-the lineage graph) and serves it at http://localhost:8080.
+the lineage graph) and serves it at http://localhost:8081 (Airflow keeps 8080, so both can run together).
 
 ## How it is checked
 
 - Every change goes through a pull request. `main` is protected: a pull request
   and a passing CI check are required, for everyone.
-- CI runs ruff (lint and format), pytest (82 tests, none of them calls an API),
+- CI runs ruff (lint and format), pytest (87 tests, none of them calls an API),
   dbt on tiny fake data (42 checks: one row per key, no gaps in the join, every
   fact row has its dimension rows) and a secret scan over the whole git history.
 - Pre-commit hooks run ruff and the secret scan before each commit.
@@ -130,8 +155,11 @@ These come from a 36-hour check of both APIs before any pipeline code was writte
   provisional window): each hour is fetched once more after it turns 3 days old
   and becomes final. Hours fetched only once stay provisional, which is why the
   newest days in the chart are dashed. If a day is skipped, the hours of that
-  gap stay provisional until a run that re-fetches 30 days (the weekly safety
-  net, planned for the Airflow round; for now `ingest --days 30`).
+  gap stay provisional until a run that re-fetches 30 days (the weekly DAG, or
+  `ingest --days 30` by hand).
+- Airflow runs on a PC, so the schedule only works while the PC and Docker are
+  on. A missed day is covered by the next run. Hosting it on an always-on
+  machine is not done yet.
 - Both APIs time out now and then, so every call retries with growing waits.
 - All times are UTC. One row means one area in one hour.
 
@@ -141,6 +169,7 @@ These come from a 36-hour check of both APIs before any pipeline code was writte
 src/us_power_weather/   the Python pipeline: config, http (retries), eia, weather,
                         bronze, ingest, plus the charts and the explorer
 dbt/                    staging models, marts (facts, dimensions, the join), seeds, tests
+airflow/                Dockerfile, compose file and the DAGs (daily, weekly, an environment check)
 tests/                  one test file per code file
 docs/adr/               decision records
 ```
