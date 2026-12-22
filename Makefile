@@ -26,7 +26,7 @@ dbt:  ## Build the dbt models and run their tests (stop `make explore` first)
 
 dbt-ci:  ## Run dbt on tiny fake data in data/ci (this is what CI does; your real data is untouched)
 	uv run python -m us_power_weather.ci_data
-	cd dbt && WAREHOUSE_PATH=../data/ci/warehouse.duckdb uv run dbt build --profiles-dir . --vars '{silver_dir: ../data/ci/silver, bronze_dir: ../data/ci/bronze}'
+	cd dbt && WAREHOUSE_PATH=../data/ci/warehouse.duckdb uv run dbt build --profiles-dir . --vars '{bronze_dir: ../data/ci/bronze}'
 
 AREA ?= CISO
 DAYS ?= 7
@@ -36,9 +36,8 @@ chart:  ## Draw the demand chart of one area: make chart AREA=CISO DAYS=7
 chart-weather:  ## Draw demand against temperature for one area: make chart-weather AREA=CISO
 	uv run python -m us_power_weather.chart_weather --area $(AREA)
 
-refresh:  ## Fetch new data and rebuild everything: ingest, silver, dbt, charts
+refresh:  ## Fetch new data and rebuild everything: ingest, dbt, charts
 	uv run python -m us_power_weather.ingest
-	uv run python -m us_power_weather.silver
 	$(MAKE) dbt
 	$(MAKE) chart AREA=$(AREA) DAYS=$(DAYS)
 	$(MAKE) chart-weather AREA=$(AREA)

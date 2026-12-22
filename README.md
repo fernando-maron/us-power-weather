@@ -55,31 +55,31 @@ together. They show that the two move together, not that one causes the other.
 
 | Done (merged) | Next |
 |---|---|
-| Config for the 5 grid areas and the load settings | Marts read the dbt staging models and `silver.py` is deleted (round 3) |
+| Config for the 5 grid areas and the load settings | Docs and a decision record for the star schema (round 3) |
 | HTTP client with retries that never logs the API key; call timings in the logs | Docs and a decision record for the star schema (round 3) |
 | EIA client with paging; Open-Meteo client | Airflow daily run (round 4) |
 | Bronze: every fetch saved as a raw JSON file (EIA and weather) | AWS, Terraform and Athena (round 5) |
 | One `ingest` command for both sources, one area failing never stops the others | Dashboard and final README (round 6) |
-| Silver: clean rows for demand (one per area, type, hour) and weather (one per area, hour) | History back to 2024 (backfill) |
+| Staging (silver) in dbt: clean rows for demand (one per area, type, hour) and weather (one per area, hour), read straight from the bronze files | History back to 2024 (backfill) |
 | Gold (dbt): two facts, three dimensions (`dim_region`, `dim_date`, `dim_hour`) and the join `mart_demand_vs_weather`, with 42 checks | |
 | dbt runs in CI on every pull request, on tiny fake data (`make dbt-ci`), so a broken model cannot be merged | |
-| dbt staging models for demand and weather, proven identical to the silver step on the real data | |
+| The cleaning moved from a Python step into dbt: same rows as before on the real data, and the old tests were ported | |
 | `make explore` (a DuckDB web UI over every layer), `make chart`, `make chart-weather` | |
 | CI on every pull request; `main` is protected | |
 
 ## How the data flows
 
 ```
-EIA API    ──►  bronze/eia         ──►  silver demand   ──►  fct_hourly_demand ──┐
-                                                                                ├──►  mart_demand_vs_weather  ──►  charts
-Open-Meteo ──►  bronze/open-meteo  ──►  silver weather  ──►  fct_hourly_weather ─┘
+EIA API    ──►  bronze/eia         ──►  stg_eia_demand     ──►  fct_hourly_demand ──┐
+                                                                                    ├──►  mart_demand_vs_weather  ──►  charts
+Open-Meteo ──►  bronze/open-meteo  ──►  stg_weather_hourly ──►  fct_hourly_weather ─┘
 
 dim_region, dim_date, dim_hour: the facts point to them, and dbt tests check it.
 ```
 
-The dbt staging models (`stg_eia_demand`, `stg_weather_hourly`) already read the
-bronze files and give the same rows as the silver step. In the next step the facts
-will read them and `silver.py` will go away.
+dbt does everything after bronze. The staging models (`stg_eia_demand`,
+`stg_weather_hourly`) read the raw JSON files, keep the latest fetch of each hour
+and give the columns proper types. They are the silver layer in medallion words.
 
 Every gold table has one row per area per hour (UTC). `fct_hourly_demand` holds
 actual demand and EIA's day-ahead forecast side by side; hours that only have a
@@ -98,7 +98,7 @@ These come from a 36-hour check of both APIs before any pipeline code was writte
 - EIA revises about 5% of hours, only during the first two days. Recent hours
   are marked **provisional** and the daily run re-fetches the last 4 days.
 - The Open-Meteo archive returns model-filled values, even for hours that
-  have not happened yet. Silver drops every weather hour that had not started
+  have not happened yet. Staging drops every weather hour that had not started
   when we fetched it.
 - One city stands for each grid area (for example Philadelphia for PJM), which
   is a simplification: an area is much bigger than one city. Only the air
@@ -126,19 +126,18 @@ make check                   # lint and test
 ```
 
 Fetch demand and weather for the last 4 days (the daily load) of all five areas
-into `data/bronze/`, build silver and gold, then look at the tables and the charts:
+into `data/bronze/`, build staging and gold with dbt, then look at the tables and the charts:
 
 ```bash
 uv run python -m us_power_weather.ingest   # the only step that calls the APIs (EIA and Open-Meteo)
-uv run python -m us_power_weather.silver   # bronze -> silver (demand and weather)
-make dbt                                   # silver -> gold, with tests (42 checks)
+make dbt                                   # bronze -> staging -> gold, with tests (42 checks)
 make dbt-ci                                # the same on tiny fake data in data/ci, as CI does
 make chart AREA=CISO                       # demand over time, PNG in data/charts/
 make chart-weather AREA=PJM                # demand against temperature
 make explore        # then open http://localhost:4213, press Enter to stop
 ```
 
-To do all of it in one go (fetch, silver, gold, both charts): `make refresh`.
+To do all of it in one go (fetch, dbt, both charts): `make refresh`.
 
 Stop `make explore` before running `make dbt` or `make refresh`: DuckDB lets only one program write
 to its file at a time.

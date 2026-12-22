@@ -1,8 +1,7 @@
 """Tests of the dbt staging models (stg_eia_demand and stg_weather_hourly).
 
-These are the same cases that test_silver.py checks for silver.py: staging has
-to do exactly what silver does, because it replaces it. Read the test names
-first, they list the rules.
+These cases were first written for silver.py, the Python step that staging
+replaced (see the git history). Read the test names first, they list the rules.
 
 A dbt run takes a few seconds, so we do not run it once per test. One bronze
 folder holds every scenario, each in its own made-up area (D_LATEST, W_FUTURE

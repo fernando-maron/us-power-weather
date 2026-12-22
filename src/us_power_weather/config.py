@@ -9,7 +9,6 @@ from pathlib import Path
 
 # Where the local lake lives. Git ignores this folder (see .gitignore).
 BRONZE_DIR = Path("data/bronze")
-SILVER_DIR = Path("data/silver")
 
 
 @dataclass(frozen=True)
