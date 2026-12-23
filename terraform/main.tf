@@ -21,7 +21,9 @@ terraform {
 }
 
 provider "aws" {
-  region = "us-east-1"
+  # us-east-1 is blocked by a rule of the AWS Organization this account belongs to
+  # (a service control policy: "explicit deny"). us-east-2 is allowed.
+  region = "us-east-2"
 
   # Every resource gets this tag, so the bill and the console can be filtered by project.
   default_tags {
