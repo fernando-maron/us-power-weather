@@ -37,3 +37,9 @@ dbt_packages/
 
 # Airflow: task logs written by the containers (airflow/.env is already covered by .env)
 airflow/logs/
+
+# Terraform: the downloaded providers and the state (it lists what exists in AWS)
+terraform/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
