@@ -5,7 +5,7 @@ electricity demand in the United States?**
 
 > **Status:** work in progress. Rounds 1 to 4 of 6 are done (EIA demand and
 > Open-Meteo weather, joined, with charts; a dbt star schema with tests, run in CI;
-> a daily Airflow run in Docker).
+> a daily Airflow run in Docker). Round 5 (AWS) has started.
 > Planned first showable version: 2027-01-08. The pipeline is built in small
 > steps, each one working end to end. See [Where it stands](#where-it-stands)
 > for what already runs.
@@ -35,7 +35,7 @@ Built in rounds, each one working end to end:
 2. Add weather and join it with demand **(done)**
 3. dbt star schema, tests, and dbt running in CI on pull requests **(done)**
 4. Airflow in Docker: a daily run with retries, and a weekly 30-day safety net **(done)**
-5. AWS with Terraform, and Athena as a second target **(next)**
+5. AWS with Terraform, and Athena as a second target **(started: an S3 bucket holds a copy of bronze; Athena is next)**
 6. Dashboard and documentation polish
 
 After that: PySpark for larger data, European data and prices, a second cloud.
@@ -57,7 +57,7 @@ together. They show that the two move together, not that one causes the other.
 
 | Done (merged) | Next |
 |---|---|
-| Config for the 5 grid areas and the load settings | AWS, Terraform and Athena (round 5) |
+| Config for the 5 grid areas and the load settings | Athena over the S3 files, and the same dbt models on it (round 5) |
 | HTTP client with retries that never logs the API key; call timings in the logs | Dashboard and final README (round 6) |
 | EIA client with paging; Open-Meteo client | A temperature unit toggle (Celsius or Fahrenheit) |
 | Bronze: every fetch saved as a raw JSON file (EIA and weather) | |
@@ -67,6 +67,7 @@ together. They show that the two move together, not that one causes the other.
 | dbt runs in CI on every pull request, on tiny fake data (`make dbt-ci`), so a broken model cannot be merged | |
 | `make explore` (a DuckDB web UI over every layer), `make chart`, `make chart-weather` | |
 | History back to 2024-01-01 (three years, 26,089 hours for each of the five areas), one `ingest --days 1087` run |
+| AWS (round 5, started): a private, encrypted S3 bucket made with Terraform, holding a copy of bronze (115 files, 64 MB) |
 | Airflow in Docker (round 4): a daily DAG (fetch 4 days, then dbt) and a weekly one (30 days), with retries; reruns leave the gold tables identical (tested) | |
 | CI on every pull request; `main` is protected | |
 
@@ -91,8 +92,27 @@ Celsius. The mart joins them on area and hour, and dbt tests prove that the
 join keeps one row per area-hour and that every hour with demand has a
 temperature. Gaps in the sources stay empty: nothing is filled in.
 
-Everything runs locally for now (files in `data/`, DuckDB as the engine). AWS
-comes in round 5.
+Everything runs locally (files in `data/`, DuckDB as the engine). A copy of
+bronze also sits in S3 (see the next section); Athena is the next step.
+
+## AWS: an S3 bucket made with Terraform (round 5, in progress)
+
+`terraform/main.tf` describes one private bucket: public access blocked, files
+encrypted, every resource tagged `project = us-power-weather`. Terraform makes AWS
+match that file, so the whole setup can be removed with one command.
+
+```bash
+cd terraform
+terraform plan       # show what would change (changes nothing)
+terraform apply      # create it
+terraform destroy    # delete everything the file created
+aws s3 sync ../data/bronze s3://$(terraform output -raw bronze_bucket)/bronze   # copy bronze (adds files, never deletes)
+```
+
+The project runs as a limited IAM user that can only use S3 and Athena. Its access key
+lives in `~/.aws/credentials` on my PC, outside the repo. The account's organization
+denies actions in `us-east-1`, so everything is in `us-east-2`. The Terraform state is
+local and git-ignored.
 
 ## How it runs: Airflow in Docker
 
@@ -164,6 +184,8 @@ These come from a 36-hour check of both APIs before any pipeline code was writte
   newest days in the chart are dashed. If a day is skipped, the hours of that
   gap stay provisional until a run that re-fetches 30 days (the weekly DAG, or
   `ingest --days 30` by hand).
+- The S3 copy of bronze is synced by hand, so it goes stale; syncing it from the daily
+  Airflow run is not done yet.
 - Airflow runs on a PC, so the schedule only works while the PC and Docker are
   on. A missed day is covered by the next run. Hosting it on an always-on
   machine is not done yet.
@@ -176,6 +198,7 @@ These come from a 36-hour check of both APIs before any pipeline code was writte
 src/us_power_weather/   the Python pipeline: config, http (retries), eia, weather,
                         bronze, ingest, plus the charts and the explorer
 dbt/                    staging models, marts (facts, dimensions, the join), seeds, tests
+terraform/              the S3 bucket (round 5)
 airflow/                Dockerfile, compose file and the DAGs (daily, weekly, an environment check)
 tests/                  one test file per code file
 docs/adr/               decision records
