@@ -1,10 +1,10 @@
 # Short names for the commands we use all the time. Run them as `make <name>`.
 # (The indentation below must be a tab, not spaces: make requires it.)
 
-.PHONY: help test lint format check explore dbt dbt-ci dbt-docs airflow-env airflow-up airflow-down chart chart-weather refresh
+.PHONY: help test lint format check explore dbt dbt-ci dbt-docs airflow-env airflow-up airflow-down s3-sync chart chart-weather refresh
 
 help:  ## List the commands
-	@grep -E '^[a-z-]+:.*##' Makefile | sed 's/:.*##/ -/'
+	@grep -E '^[a-z0-9-]+:.*##' Makefile | sed 's/:.*##/ -/'
 
 test:  ## Run the tests
 	uv run pytest
@@ -42,6 +42,9 @@ airflow-up:  ## Start Airflow (build the image first time): http://localhost:808
 
 airflow-down:  ## Stop Airflow (its run history is kept; add -v to the command to wipe it)
 	docker compose -f airflow/docker-compose.yaml down
+
+s3-sync:  ## Copy new bronze files to the S3 bucket (adds files, never deletes). Dry run: make s3-sync ARGS=--dryrun
+	aws s3 sync data/bronze s3://$$(cd terraform && terraform output -raw bronze_bucket)/bronze $(ARGS)
 
 AREA ?= CISO
 DAYS ?= 7
