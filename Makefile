@@ -1,7 +1,7 @@
 # Short names for the commands we use all the time. Run them as `make <name>`.
 # (The indentation below must be a tab, not spaces: make requires it.)
 
-.PHONY: help test lint format check explore dbt dbt-ci dbt-docs airflow-env airflow-up airflow-down s3-sync chart chart-weather refresh
+.PHONY: help test lint format check explore dbt dbt-ci dbt-docs airflow-env airflow-up airflow-down s3-sync dashboard chart chart-weather refresh
 
 help:  ## List the commands
 	@grep -E '^[a-z0-9-]+:.*##' Makefile | sed 's/:.*##/ -/'
@@ -45,6 +45,9 @@ airflow-down:  ## Stop Airflow (its run history is kept; add -v to the command t
 
 s3-sync:  ## Copy new bronze files to the S3 bucket (adds files, never deletes). Dry run: make s3-sync ARGS=--dryrun
 	aws s3 sync data/bronze s3://$$(cd terraform && terraform output -raw bronze_bucket)/bronze $(ARGS)
+
+dashboard:  ## Open the dashboard in your browser: http://localhost:8501 (Ctrl+C to stop; stop `make dbt` first)
+	uv run streamlit run src/us_power_weather/dashboard.py
 
 AREA ?= CISO
 DAYS ?= 7
