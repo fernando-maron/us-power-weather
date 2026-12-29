@@ -30,7 +30,7 @@ AREAS = [
     Area("PJM", "Philadelphia", 39.95, -75.17),
 ]
 
-# How far back each load looks (decision 2f, source check of 2026-12-16).
+# How far back each load looks (from the 36-hour source check, see the README).
 # EIA revises recent hours, so the daily load looks back a bit MORE than PROVISIONAL_DAYS.
 # Then every hour is fetched once more after it turned 3 days old, and becomes final.
 DAILY_REFETCH_DAYS = 4

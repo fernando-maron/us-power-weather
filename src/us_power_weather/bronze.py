@@ -1,7 +1,7 @@
 """Save raw API answers to the bronze folder, exactly as received.
 
 Bronze is append-only: every fetch makes a NEW file, named with the time of
-the fetch. We never open an old file and change it. Silver, later, decides
+the fetch. We never open an old file and change it. dbt staging decides
 which version of an hour is the latest.
 
 Resulting layout:

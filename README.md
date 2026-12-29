@@ -3,10 +3,10 @@
 A batch data pipeline that asks one question: **how does weather drive
 electricity demand in the United States?**
 
-> **Status:** work in progress. Rounds 1 to 4 of 6 are done (EIA demand and
+> **Status:** work in progress. Rounds 1 to 5 of 6 are done (EIA demand and
 > Open-Meteo weather, joined, with charts; a dbt star schema with tests, run in CI;
-> a daily Airflow run in Docker). Round 5 (AWS) is done:
-> the raw data is in S3 and can be queried with Athena.
+> a daily Airflow run in Docker; the raw data in S3, queryable with Athena). Round 6
+> has its first version: a Streamlit dashboard. The final polish is left.
 > Planned first showable version: 2027-01-08. The pipeline is built in small
 > steps, each one working end to end. See [Where it stands](#where-it-stands)
 > for what already runs.
@@ -37,13 +37,13 @@ Built in rounds, each one working end to end:
 3. dbt star schema, tests, and dbt running in CI on pull requests **(done)**
 4. Airflow in Docker: a daily run with retries, and a weekly 30-day safety net **(done)**
 5. AWS with Terraform, and Athena as a second target **(done)**
-6. Dashboard and documentation polish
+6. Dashboard and documentation polish **(first version of the dashboard done)**
 
 After that: PySpark for larger data, European data and prices, a second cloud.
 
 ## Where it stands
 
-Rounds 1 to 4 work end to end on real EIA and Open-Meteo data.
+Rounds 1 to 5 work end to end on real EIA and Open-Meteo data.
 
 **Demand over time (California).** Dashed where EIA may still revise the value:
 
@@ -58,8 +58,8 @@ together. They show that the two move together, not that one causes the other.
 
 | Done (merged) | Next |
 |---|---|
-| Config for the 5 grid areas and the load settings | Streamlit dashboard (round 6) |
-| HTTP client with retries that never logs the API key; call timings in the logs | Final README polish (round 6) |
+| Config for the 5 grid areas and the load settings | Final README polish and screenshots (round 6) |
+| HTTP client with retries that never logs the API key; call timings in the logs | A public link for the dashboard (optional) |
 | EIA client with paging; Open-Meteo client | A temperature unit toggle (Celsius or Fahrenheit) |
 | Bronze: every fetch saved as a raw JSON file (EIA and weather) | |
 | One `ingest` command for both sources, one area failing never stops the others | |
@@ -67,6 +67,7 @@ together. They show that the two move together, not that one causes the other.
 | Gold (dbt): two facts, three dimensions (`dim_region`, `dim_date`, `dim_hour`) and the join `mart_demand_vs_weather`, with 42 checks | |
 | dbt runs in CI on every pull request, on tiny fake data (`make dbt-ci`), so a broken model cannot be merged | |
 | `make explore` (a DuckDB web UI over every layer), `make chart`, `make chart-weather` | |
+| Streamlit dashboard (round 6): pick an area and a period, see demand over time (provisional hours dashed) and demand against temperature, with a notes box on the data's limits; tested without a browser | |
 | History back to 2024-01-01 (three years, 26,089 hours for each of the five areas), one `ingest --days 1087` run |
 | AWS (round 5): Terraform builds a private S3 bucket with bronze (145 files, 65 MB), a Glue database and an Athena workgroup; two Athena tables read the raw JSON |
 | Airflow in Docker (round 4): a daily DAG (fetch 4 days, then dbt) and a weekly one (30 days), with retries; reruns leave the gold tables identical (tested) | |
@@ -95,6 +96,46 @@ temperature. Gaps in the sources stay empty: nothing is filled in.
 
 Everything runs locally (files in `data/`, DuckDB as the engine). A copy of
 bronze also sits in S3 and can be queried with Athena (see the next section).
+
+## The dashboard
+
+```bash
+make dashboard      # then open http://localhost:8501 (Ctrl+C to stop)
+```
+
+One page, two choices in the sidebar (a grid area and a period) and two charts:
+
+- **Demand over time:** final demand (solid), demand EIA may still revise (dashed) and EIA's
+  day-ahead forecast (orange). Hover for values, drag and scroll to zoom. Long periods show
+  daily averages, so three years stays readable.
+- **Demand against temperature:** one dot per hour and the average demand in each 2-degree
+  band. It shows that the two move together, not that one causes the other.
+
+It reads the DuckDB warehouse on the PC (built by `make dbt`) and leaves hours where EIA
+reported 0 MWh out. `dashboard_data.py` holds the data functions and `dashboard.py` the page;
+both are tested, the page with Streamlit's `AppTest`, which runs it without a browser.
+
+## How it runs: Airflow in Docker
+
+```
+daily_refresh    every day 12:00 UTC      ingest (last 4 days)  ──►  dbt build
+weekly_backfill  Sundays 15:00 UTC        ingest (last 30 days) ──►  dbt build
+```
+
+```bash
+make airflow-env    # once: makes airflow/.env with random secrets (git-ignored)
+make airflow-up     # builds the image, starts 4 containers (about 1.1 GB of memory)
+# open http://localhost:8080 (user airflow, password airflow; reachable from your PC only)
+# new DAGs start paused: flip the toggle on daily_refresh to schedule it
+make airflow-down   # stop; the run history is kept
+```
+
+Tasks run inside the container, in their own virtualenv, on the same `src/`,
+`dbt/` and `data/` folders as the PC. A task fails loudly if any area fails or
+any of the 42 dbt checks fails, and Airflow retries it twice. Both DAGs are safe
+to run again: a test runs dbt twice and re-fetches the same hours, and the gold
+tables must stay identical. A missed day needs no catch-up, because the next
+run fetches 4 days again (see decision 3).
 
 ## AWS: S3 and Athena, built with Terraform (round 5)
 
@@ -149,7 +190,7 @@ the lineage graph) and serves it at http://localhost:8081 (Airflow keeps 8080, s
 
 - Every change goes through a pull request. `main` is protected: a pull request
   and a passing CI check are required, for everyone.
-- CI runs ruff (lint and format), pytest (87 tests, none of them calls an API),
+- CI runs ruff (lint and format), pytest (102 tests, none of them calls an API),
   dbt on tiny fake data (42 checks: one row per key, no gaps in the join, every
   fact row has its dimension rows) and a secret scan over the whole git history.
 - Pre-commit hooks run ruff and the secret scan before each commit.
@@ -182,6 +223,8 @@ These come from a 36-hour check of both APIs before any pipeline code was writte
   newest days in the chart are dashed. If a day is skipped, the hours of that
   gap stay provisional until a run that re-fetches 30 days (the weekly DAG, or
   `ingest --days 30` by hand).
+- The dashboard reads the local warehouse, so it is not hosted anywhere: you run it with
+  `make dashboard`.
 - The S3 copy of bronze is as fresh as the last `make s3-sync`: the Airflow runs do not
   sync, because that would put the AWS key inside a container. Athena only sees the raw
   files, not the cleaned tables.
@@ -197,7 +240,7 @@ These come from a 36-hour check of both APIs before any pipeline code was writte
 
 ```
 src/us_power_weather/   the Python pipeline: config, http (retries), eia, weather,
-                        bronze, ingest, plus the charts and the explorer
+                        bronze, ingest, plus the dashboard, the charts and the explorer
 dbt/                    staging models, marts (facts, dimensions, the join), seeds, tests
 terraform/              S3 buckets, Glue database and Athena workgroup (round 5)
 athena/                 the table definitions and first queries for Athena
@@ -226,6 +269,7 @@ make dbt-ci                                # the same on tiny fake data in data/
 make dbt-docs                              # dbt's documentation site and lineage graph
 make chart AREA=CISO                       # demand over time, PNG in data/charts/
 make chart-weather AREA=PJM                # demand against temperature
+make dashboard      # the Streamlit dashboard: http://localhost:8501, Ctrl+C to stop
 make explore        # then open http://localhost:4213, press Enter to stop
 ```
 
