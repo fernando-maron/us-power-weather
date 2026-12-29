@@ -10,7 +10,7 @@ Things we learned from the real API:
   - It needs no API key.
   - end_date must not be after today (UTC): it answers with an error.
   - It still returns values for hours of today that have not happened yet
-    (model-filled). Silver drops those hours.
+    (model-filled). dbt staging drops those hours.
 """
 
 from us_power_weather import config

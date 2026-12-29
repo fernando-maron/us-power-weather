@@ -1,7 +1,7 @@
 [project]
 name = "us-power-weather"
 version = "0.1.0"
-description = "Add your description here"
+description = "A batch data pipeline: how weather drives electricity demand in the US (EIA, Open-Meteo, dbt, DuckDB, Airflow, AWS)"
 readme = "README.md"
 authors = [
     { name = "Fernando", email = "maronanalytics@outlook.com" }
@@ -16,9 +16,6 @@ dependencies = [
     "requests>=2.34.2",
     "streamlit>=1.69.0",
 ]
-
-[project.scripts]
-us-power-weather = "us_power_weather:main"
 
 [build-system]
 requires = ["uv_build>=0.13.10,<0.14.0"]
